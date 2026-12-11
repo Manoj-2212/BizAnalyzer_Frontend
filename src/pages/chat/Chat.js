@@ -3,7 +3,7 @@ import {
   Send, Bot, User, Sparkles,
   Copy, Check
 } from 'lucide-react';
-import api from '../../api/axios';
+import api from 'api/axios';
 
 const suggestions = [
   "How can I improve my sales?",

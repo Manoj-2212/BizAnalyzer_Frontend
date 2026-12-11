@@ -9,9 +9,9 @@ import {
   ShoppingCart, Package, RefreshCw,
   Calendar, Award, TrendingDown, AlertTriangle
 } from 'lucide-react';
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
-import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from '../../data/demoData';
+import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',

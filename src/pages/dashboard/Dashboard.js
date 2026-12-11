@@ -30,13 +30,13 @@ import {
   YAxis
 } from 'recharts';
 
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
 import {
   DEMO_PRODUCTS,
   DEMO_SALES,
   isDemoMode
-} from '../../data/demoData';
+} from 'data/demoData';
 
 const money = n =>
   `₹${Number(n || 0).toLocaleString('en-IN', {
@@ -102,13 +102,11 @@ export default function Dashboard() {
             ? p.data
             : []
       );
-
     } catch (e) {
       console.error(e);
       toast.error('Could not load live business data.');
       setSales([]);
       setProducts([]);
-
     } finally {
       setLoading(false);
     }
@@ -140,8 +138,7 @@ export default function Dashboard() {
   const previous = useMemo(
     () =>
       sales.filter(
-        s =>
-          new Date(s.saleDate).getFullYear() === Number(year) - 1
+        s => new Date(s.saleDate).getFullYear() === Number(year) - 1
       ),
     [sales, year]
   );

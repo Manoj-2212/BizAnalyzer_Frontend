@@ -18,12 +18,12 @@ import {
   CheckCircle,
   Tag
 } from 'lucide-react';
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from '../../data/demoData';
+import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 export default function Sales() {
   const [sales, setSales] = useState([]);

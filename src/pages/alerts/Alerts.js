@@ -4,9 +4,9 @@ import {
   TrendingDown, CheckCheck,
   Trash2, RefreshCw
 } from 'lucide-react';
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
-import { DEMO_ALERTS, isDemoMode } from '../../data/demoData';
+import { DEMO_ALERTS, isDemoMode } from 'data/demoData';
 
 const alertIcons = {
   LOW_STOCK: AlertTriangle,

@@ -30,13 +30,13 @@ import {
   YAxis
 } from 'recharts';
 
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
 import {
   DEMO_PRODUCTS,
   DEMO_SALES,
   isDemoMode
-} from '../../data/demoData';
+} from 'data/demoData';
 
 const money = n =>
   `₹${Number(n || 0).toLocaleString('en-IN', {

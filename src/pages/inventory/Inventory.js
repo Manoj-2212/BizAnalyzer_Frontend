@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Search, Plus, RefreshCw, Edit, Trash2, X } from 'lucide-react';
-import api from '../../api/axios';
+import api from 'api/axios';
 import toast from 'react-hot-toast';
 import { TableSkeleton } from '../../components/common/Skeleton';
-import { DEMO_PRODUCTS, DEMO_CATEGORIES, DEMO_SALES, isDemoMode } from '../../data/demoData';
+import { DEMO_PRODUCTS, DEMO_CATEGORIES, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 export default function Inventory() {
   const [allProducts, setAllProducts] = useState([]); // Full set from backend

@@ -1,6 +1,14 @@
+```jsx
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, Eye, EyeOff, BarChart3, Shield, Zap } from 'lucide-react';
+import {
+  TrendingUp,
+  Eye,
+  EyeOff,
+  BarChart3,
+  Shield,
+  Zap
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from 'api/axios';
 import toast from 'react-hot-toast';
@@ -10,21 +18,64 @@ export default function Login() {
     username: '',
     password: ''
   });
+
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
   const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
     setLoading(true);
+
     try {
-      const res = await api.post('/auth/login', form);
+      console.log('Sending login request to backend...');
+
+      const res = await api.post('/auth/login', {
+        username: form.username.trim(),
+        password: form.password
+      });
+
+      console.log('Login response status:', res.status);
+
+      if (!res.data || !res.data.token) {
+        console.error('Unexpected login response:', res.data);
+        toast.error('Backend returned an invalid login response.');
+        return;
+      }
+
       login(res.data);
-      toast.success('Welcome back! 👋');
+
+      toast.success('Welcome back!');
       navigate('/dashboard');
+
     } catch (err) {
-      toast.error('Invalid credentials!');
+      console.error('LOGIN ERROR:', err);
+      console.error('SERVER RESPONSE:', err.response?.data);
+      console.error('HTTP STATUS:', err.response?.status);
+
+      const status = err.response?.status;
+      const serverMessage =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.response?.data?.errorMessage;
+
+      if (!err.response) {
+        toast.error(
+          'Cannot connect to backend. Check the server connection.'
+        );
+      } else if (status === 401 || status === 403) {
+        toast.error(serverMessage || 'Invalid username or password.');
+      } else {
+        toast.error(
+          serverMessage || `Login failed. Server status: ${status}`
+        );
+      }
+
     } finally {
       setLoading(false);
     }
@@ -38,7 +89,6 @@ export default function Login() {
       overflow: 'hidden'
     }}>
 
-      {/* Left Side - Branding */}
       <div style={{
         flex: 1,
         background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)',
@@ -51,7 +101,6 @@ export default function Login() {
         overflow: 'hidden'
       }}>
 
-        {/* Background circles */}
         <div style={{
           position: 'absolute',
           width: 400,
@@ -60,7 +109,8 @@ export default function Login() {
           background: 'rgba(99,102,241,0.08)',
           top: -100,
           left: -100
-        }}/>
+        }} />
+
         <div style={{
           position: 'absolute',
           width: 300,
@@ -69,7 +119,7 @@ export default function Login() {
           background: 'rgba(139,92,246,0.06)',
           bottom: -50,
           right: -50
-        }}/>
+        }} />
 
         <div style={{
           position: 'relative',
@@ -77,6 +127,7 @@ export default function Login() {
           textAlign: 'center',
           maxWidth: 420
         }}>
+
           <div style={{
             width: 80,
             height: 80,
@@ -99,7 +150,7 @@ export default function Login() {
             lineHeight: 1.1,
             marginBottom: 16
           }}>
-            Business &<br/>
+            Business &<br />
             <span style={{
               background: 'var(--gradient-purple)',
               WebkitBackgroundClip: 'text',
@@ -120,7 +171,6 @@ export default function Login() {
             smart insights.
           </p>
 
-          {/* Feature list */}
           {[
             {
               icon: BarChart3,
@@ -155,6 +205,7 @@ export default function Login() {
               }}>
                 <Icon size={18} color="#818cf8" />
               </div>
+
               <span style={{
                 color: '#cbd5e1',
                 fontSize: 14,
@@ -167,7 +218,6 @@ export default function Login() {
         </div>
       </div>
 
-      {/* Right Side - Login Form */}
       <div style={{
         width: 480,
         display: 'flex',
@@ -176,7 +226,10 @@ export default function Login() {
         padding: 48,
         background: 'var(--bg-secondary)'
       }}>
-        <div style={{ width: '100%', maxWidth: 380 }}>
+        <div style={{
+          width: '100%',
+          maxWidth: 380
+        }}>
 
           <div style={{ marginBottom: 36 }}>
             <h2 style={{
@@ -188,6 +241,7 @@ export default function Login() {
             }}>
               Welcome back 👋
             </h2>
+
             <p style={{
               color: 'var(--text-muted)',
               fontSize: 14
@@ -197,8 +251,10 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit}>
+
             <div className="input-group">
               <label>Username</label>
+
               <input
                 type="text"
                 placeholder="Enter your username"
@@ -213,6 +269,7 @@ export default function Login() {
 
             <div className="input-group">
               <label>Password</label>
+
               <div style={{ position: 'relative' }}>
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -225,10 +282,12 @@ export default function Login() {
                   required
                   style={{ paddingRight: 44 }}
                 />
+
                 <button
                   type="button"
                   onClick={() =>
-                    setShowPassword(!showPassword)}
+                    setShowPassword(!showPassword)
+                  }
                   style={{
                     position: 'absolute',
                     right: 12,
@@ -240,7 +299,8 @@ export default function Login() {
                     cursor: 'pointer',
                     display: 'flex',
                     padding: 0
-                  }}>
+                  }}
+                >
                   {showPassword
                     ? <EyeOff size={18} />
                     : <Eye size={18} />
@@ -260,10 +320,12 @@ export default function Login() {
                 fontSize: 15,
                 marginTop: 8,
                 opacity: loading ? 0.7 : 1
-              }}>
+              }}
+            >
               {loading
                 ? <>
-                    <div className="spinner"
+                    <div
+                      className="spinner"
                       style={{ width: 16, height: 16 }}
                     />
                     Signing in...
@@ -271,9 +333,9 @@ export default function Login() {
                 : 'Sign In'
               }
             </button>
+
           </form>
 
-          {/* Default credentials hint */}
           <div style={{
             marginTop: 28,
             padding: 16,
@@ -281,6 +343,7 @@ export default function Login() {
             border: '1px solid rgba(99,102,241,0.15)',
             borderRadius: 12
           }}>
+
             <p style={{
               fontSize: 12,
               color: 'var(--text-muted)',
@@ -289,21 +352,25 @@ export default function Login() {
             }}>
               Default Credentials:
             </p>
+
             <p style={{
               fontSize: 12,
               color: '#818cf8'
             }}>
               Admin: admin / admin123
             </p>
+
             <p style={{
               fontSize: 12,
               color: '#818cf8'
             }}>
               Staff: staff / staff123
             </p>
+
           </div>
         </div>
       </div>
     </div>
   );
 }
+```

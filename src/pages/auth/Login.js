@@ -72,7 +72,7 @@ export default function Login() {
         toast.error(serverMessage || 'Invalid username or password.');
       } else {
         toast.error(
-          serverMessage || `Login failed. Server status: ${status}`
+          serverMessage || ('Login failed. Server status: ' + status)
         );
       }
 

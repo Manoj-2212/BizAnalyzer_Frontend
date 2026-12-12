@@ -9,7 +9,7 @@ import {
   Zap
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import api from 'api/axios';
+import api from '../../api/axios';
 import toast from 'react-hot-toast';
 
 export default function Login() {

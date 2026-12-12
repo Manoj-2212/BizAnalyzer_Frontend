@@ -1,5 +1,4 @@
-```jsx
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   TrendingUp,
@@ -239,7 +238,7 @@ export default function Login() {
               fontFamily: 'Space Grotesk',
               marginBottom: 8
             }}>
-              Welcome back 👋
+              Welcome back ðŸ‘‹
             </h2>
 
             <p style={{
@@ -373,4 +372,4 @@ export default function Login() {
     </div>
   );
 }
-```
+

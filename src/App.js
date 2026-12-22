@@ -8,6 +8,7 @@ import {
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/layout/Layout';
+import WakeNotice from './components/common/WakeNotice';
 import Login from './pages/auth/Login';
 
 const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
@@ -32,6 +33,7 @@ function App() {
   return (
     <AuthProvider>
       <Router>
+        <WakeNotice />
         <Toaster
           position="top-center"
           toastOptions={{

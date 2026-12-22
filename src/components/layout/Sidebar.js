@@ -8,7 +8,8 @@ import {
   Bell,
   MessageSquareText,
   TrendingUp,
-  ChevronLeft
+  ChevronLeft,
+  Users
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -52,7 +53,10 @@ const navItems = [
 ];
 
 export default function Sidebar({ isOpen, onToggle }) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
+  const items = isAdmin
+    ? [...navItems, { to: '/team', icon: Users, label: 'Team', color: '#e58bb5' }]
+    : navItems;
 
   return (
     <aside className="sidebar" style={{
@@ -110,7 +114,7 @@ export default function Sidebar({ isOpen, onToggle }) {
                 color: 'var(--accent-purple)',
                 fontWeight: 500
               }}>
-                Pro Edition
+                Sales and stock
               </div>
             </div>
           )}
@@ -136,13 +140,14 @@ export default function Sidebar({ isOpen, onToggle }) {
         padding: '12px 10px',
         overflowY: 'auto'
       }}>
-        {navItems.map(({
+        {items.map(({
           to, icon: Icon, label, color
         }) => (
           <NavLink
             key={to}
             to={to}
-            title={!isOpen ? label : ''}
+            title={!isOpen ? label : undefined}
+            aria-label={label}
             style={({ isActive }) => ({
               display: 'flex',
               alignItems: 'center',
@@ -222,7 +227,7 @@ export default function Sidebar({ isOpen, onToggle }) {
                 color: 'var(--accent-purple)',
                 fontWeight: 500
               }}>
-                {user?.role}
+                {isAdmin ? 'Admin' : 'Staff'}
               </div>
             </div>
           </div>

@@ -1,41 +1,35 @@
 import {
-  inPeriod, isLowStock, revenueByCategory, salesYears, stockState, unitsByProduct
+  isLowStock, money, moneyShort, percentChange, saleTotals, stockState, toCsv, topWithOthers
 } from './business';
 
-const sales = [
-  { saleDate: '2025-03-10T10:00:00', items: [
-    { quantity: 2, lineTotal: 200, product: { id: 1, category: 'Books' } },
-    { quantity: 1, lineTotal: 500, product: { id: 2, category: 'Toys' } }
-  ] },
-  { saleDate: '2026-01-05T10:00:00', items: [
-    { quantity: 3, lineTotal: 400, product: { id: 1, category: 'Books' } }
-  ] }
-];
-
-test('category revenue uses the line totals sent by the API', () => {
-  expect(revenueByCategory(sales)).toEqual([
-    { name: 'Books', value: 600 },
-    { name: 'Toys', value: 500 }
-  ]);
-});
-
-test('units sold are totalled per product', () => {
-  expect(unitsByProduct(sales)).toEqual({ 1: 5, 2: 1 });
+test('sale totals take the discount off before GST', () => {
+  const items = [{ price: 100, quantity: 2 }, { price: 50, quantity: 1 }];
+  expect(saleTotals({ items, discountType: 'percent', discount: 10, taxPercent: 18 }))
+    .toEqual({ subtotal: 250, discountAmount: 25, taxAmount: 40.5, total: 265.5 });
+  expect(saleTotals({ items, discountType: 'amount', discount: 999, taxPercent: 18 }).total).toBe(0);
 });
 
 test('stock states cover every level', () => {
   const state = (stockQuantity) => stockState({ stockQuantity, lowStockThreshold: 20 });
-  expect([0, 5, 20, 21, 101].map(state))
-    .toEqual(['out', 'critical', 'low', 'healthy', 'overstock']);
+  expect([0, 5, 20, 21, 101].map(state)).toEqual(['out', 'critical', 'low', 'healthy', 'overstock']);
   expect(isLowStock({ stockQuantity: 20, lowStockThreshold: 20 })).toBe(true);
 });
 
-test('years come from the data and include the current year', () => {
-  expect(salesYears(sales, new Date(2027, 0, 1))).toEqual([2027, 2026, 2025]);
+test('amounts use Indian units', () => {
+  expect([950, 45000, 747000, 28900000].map(moneyShort)).toEqual(['₹950', '₹45k', '₹7.5L', '₹2.9Cr']);
+  expect(money(-1500)).toBe('-₹1,500');
 });
 
-test('period filter matches year and month', () => {
-  expect(inPeriod(sales[0], '2025', '2')).toBe(true);
-  expect(inPeriod(sales[0], '2025', '3')).toBe(false);
-  expect(inPeriod(sales[0], '2026')).toBe(false);
+test('no change is shown when there is nothing to compare with', () => {
+  expect(percentChange(100, 0)).toBeNull();
+  expect(percentChange(150, 100)).toBe(50);
+});
+
+test('small rows are added up as Others', () => {
+  const rows = [5, 4, 3, 2, 1].map((value, i) => ({ name: `c${i}`, value }));
+  expect(topWithOthers(rows, 2)).toEqual([rows[0], rows[1], { name: 'Others', value: 6 }]);
+});
+
+test('CSV cells cannot run as formulas', () => {
+  expect(toCsv([['=1+1', 'a "b"', -5]])).toBe('"\'=1+1","a ""b""","-5"');
 });

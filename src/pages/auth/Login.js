@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  TrendingUp,
   Eye,
   EyeOff,
   BarChart3,
-  Shield,
+  Receipt,
   Zap
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
+import loginArt from '../../assets/login-art.svg';
 
 export default function Login() {
   const [form, setForm] = useState({
@@ -125,22 +125,10 @@ export default function Login() {
           maxWidth: 420
         }}>
 
-          <div style={{
-            width: 80,
-            height: 80,
-            borderRadius: 22,
-            background: 'var(--gradient-purple)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 28px',
-            boxShadow: '0 20px 60px rgba(99,102,241,0.4)'
-          }}>
-            <TrendingUp size={40} color="white" />
-          </div>
+          <img src={loginArt} alt="" className="login-art" width="420" height="250" />
 
           <h1 style={{
-            fontSize: 42,
+            fontSize: 38,
             fontWeight: 800,
             color: 'white',
             fontFamily: 'var(--font-heading)',
@@ -161,25 +149,23 @@ export default function Login() {
             color: '#94a3b8',
             fontSize: 16,
             lineHeight: 1.7,
-            marginBottom: 48
+            marginBottom: 28
           }}>
-            Professional business intelligence platform
-            to track sales, analyze profits and get
-            smart insights.
+            See what sells, what is running low and what you earned.
           </p>
 
           {[
             {
               icon: BarChart3,
-              text: 'Real-time analytics & charts'
+              text: 'Revenue, profit and stock in one view'
             },
             {
-              icon: Shield,
-              text: 'Role-based access control'
+              icon: Receipt,
+              text: 'Bills, GST and invoices in seconds'
             },
             {
               icon: Zap,
-              text: 'AI-powered business assistant'
+              text: 'AI assistant that knows your numbers'
             }
           ].map(({ icon: Icon, text }) => (
             <div key={text} style={{
@@ -254,6 +240,8 @@ export default function Login() {
                 id="username"
                 type="text"
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="Enter your username"
                 value={form.username}
                 onChange={e => setForm({

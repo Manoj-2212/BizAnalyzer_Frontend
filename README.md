@@ -9,12 +9,12 @@ The backend runs on a free server that sleeps when idle, so the first sign-in ca
 
 ## Features
 
-- Revenue, profit and category charts by year and month
-- Inventory with search, filters, stock levels and units sold
-- Billing with discounts, GST, invoice view and PDF export
-- Low-stock and out-of-stock alerts
-- AI assistant for pricing, stock and sales questions
-- Admin and staff roles
+- Dashboard and reports by year and month, calculated on the server
+- Billing with product search, discounts, GST and PDF invoices
+- Inventory with photos, filters, quick restocking and CSV export
+- Low-stock and out-of-stock alerts with a restock link
+- AI assistant that answers from your business totals
+- Admin and staff accounts, managed on the Team page
 
 **Stack:** React 19, React Router, Recharts, Axios, jsPDF
 

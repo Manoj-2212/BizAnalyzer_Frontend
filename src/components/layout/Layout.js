@@ -1,34 +1,100 @@
-import React, { Suspense, useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
-import Sidebar from './Sidebar';
-import Header from './Header';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Bell, BookOpenText, FileChartColumn, LogOut, Menu, MessageCircleQuestion, Moon, Package,
+  Plus, ReceiptIndianRupee, Sun, Users
+} from 'lucide-react';
+import api from 'api/axios';
+import { useAuth } from 'context/AuthContext';
+import { useTheme } from 'hooks/useTheme';
 
-const isMobile = () => window.innerWidth <= 768;
+const PAGES = [
+  { to: '/dashboard', label: 'Today', icon: BookOpenText },
+  { to: '/sales', label: 'Sales', icon: ReceiptIndianRupee },
+  { to: '/inventory', label: 'Stock', icon: Package },
+  { to: '/alerts', label: 'Alerts', icon: Bell },
+  { to: '/reports', label: 'Reports', icon: FileChartColumn },
+  { to: '/chat', label: 'Assistant', icon: MessageCircleQuestion },
+  { to: '/team', label: 'Team', icon: Users, adminOnly: true }
+];
+
+const typing = (el) => el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
 
 export default function Layout() {
-  const [sidebarOpen, setSidebarOpen] = useState(() => !isMobile());
+  const { user, isAdmin, logout } = useAuth();
+  const [dark, toggleTheme] = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [alerts, setAlerts] = useState(0);
   const { pathname } = useLocation();
-  const toggle = () => setSidebarOpen(open => !open);
+  const navigate = useNavigate();
 
-  // On phones the menu covers the page, so close it after navigating.
   useEffect(() => {
-    if (isMobile()) setSidebarOpen(false);
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+    const page = PAGES.find(p => p.to === pathname);
+    document.title = `${page ? page.label : 'BizAnalyzer'} | BizAnalyzer`;
   }, [pathname]);
 
+  const loadAlerts = useCallback(() => {
+    api.get('/alerts/unread-count').then(r => setAlerts(Number(r.data) || 0)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    loadAlerts();
+    window.addEventListener('alerts-changed', loadAlerts);
+    return () => window.removeEventListener('alerts-changed', loadAlerts);
+  }, [loadAlerts]);
+
+  // N starts a new sale from any page.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing(e.target) || document.querySelector('[role=dialog]')) return;
+      e.preventDefault();
+      navigate('/sales?new=1');
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navigate]);
+
+  const badge = alerts > 0 && <span className="count">{alerts > 99 ? '99+' : alerts}</span>;
+
   return (
-    <div className={`app-shell ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <Sidebar isOpen={sidebarOpen} onToggle={toggle} />
-      <div className="sidebar-backdrop" onClick={toggle} />
-      <div className="app-content">
-        <Header onMenuClick={toggle} />
-        <main className="app-main">
-          <Suspense fallback={
-            <div className="loading"><div className="spinner" />Loading...</div>
-          }>
-            <Outlet />
-          </Suspense>
-        </main>
-      </div>
+    <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
+      <header className="phone-top cloth">
+        <div className="brand">BizAnalyzer</div>
+        <Link className="icon-btn" to="/alerts" aria-label={`Alerts, ${alerts} unread`}><Bell size={22} />{badge}</Link>
+      </header>
+
+      <button className="scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
+      <aside className="cover cloth" id="menu">
+        <div className="brand">BizAnalyzer</div>
+        <Link className="new-sale" to="/sales?new=1" title="Press N on any page"><Plus size={19} /> New sale</Link>
+        <nav aria-label="Pages">
+          {PAGES.filter(p => !p.adminOnly || isAdmin).map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to}><Icon size={20} />{label}{to === '/alerts' && badge}</NavLink>
+          ))}
+        </nav>
+        <div className="cover-foot">
+          <p><b>{user?.username}</b><small>{isAdmin ? 'Admin' : 'Staff'}</small></p>
+          <button className="cover-action" onClick={toggleTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}{dark ? 'Light colours' : 'Dark colours'}</button>
+          <button className="cover-action" onClick={() => { logout(); navigate('/login'); }}><LogOut size={18} />Sign out</button>
+        </div>
+      </aside>
+
+      <main className="page">
+        <Suspense fallback={<div className="loading"><div className="spinner" />Loading...</div>}>
+          <Outlet />
+        </Suspense>
+      </main>
+
+      <nav className="phone-tabs" aria-label="Main">
+        <NavLink to="/dashboard"><BookOpenText size={22} />Today</NavLink>
+        <NavLink to="/sales" end><ReceiptIndianRupee size={22} />Sales</NavLink>
+        <Link className="sell" to="/sales?new=1"><Plus size={24} />New sale</Link>
+        <NavLink to="/inventory"><Package size={22} />Stock</NavLink>
+        <button aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen(true)}><Menu size={22} />More</button>
+      </nav>
     </div>
   );
 }

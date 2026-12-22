@@ -81,9 +81,9 @@ export default function Sales() {
   };
 
   return (
-    <div className="fade-in">
+    <div>
       <div className="page-top">
-        <div className="page-header"><h1>Sales & Billing</h1><p>Create bills, find invoices and export records</p></div>
+        <div className="page-header"><h1>Sales</h1></div>
         <div className="page-actions">
           <button className="btn btn-outline" onClick={() => exportAs('csv')} disabled={!!exporting}><Download size={16} /> {exporting === 'csv' ? 'Exporting...' : 'CSV'}</button>
           <button className="btn btn-outline" onClick={() => exportAs('pdf')} disabled={!!exporting}><Download size={16} /> {exporting === 'pdf' ? 'Exporting...' : 'PDF'}</button>
@@ -103,7 +103,7 @@ export default function Sales() {
           </select>
           <select aria-label="Payment" value={filters.payment} onChange={change('payment')}>
             <option value="">All payments</option>
-            {Object.entries(PAYMENTS).map(([key, p]) => <option key={key} value={key}>{p.label}</option>)}
+            {Object.entries(PAYMENTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
           <select aria-label="Sort" value={filters.sort} onChange={change('sort')}>
             <option value="date-desc">Newest first</option><option value="date-asc">Oldest first</option>
@@ -120,7 +120,7 @@ export default function Sales() {
           <div className={`table-container ${busy && data ? 'dimmed' : ''}`}>
             <table className="stack-table">
               <thead>
-                <tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Payment</th>
+                <tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Paid by</th>
                   <th className="align-right">Total</th><th className="align-right">Profit</th><th className="align-right">Actions</th></tr>
               </thead>
               <tbody>
@@ -129,7 +129,7 @@ export default function Sales() {
                     <td className="invoice-code">{s.invoiceNumber}</td>
                     <td><b>{s.customerName || 'Walk-in'}</b><small className="muted block">{s.customerPhone}</small></td>
                     <td className="nowrap" data-label="Date">{shortDate(s.saleDate)}</td>
-                    <td data-label="Payment"><span className="payment-pill" style={{ color: PAYMENTS[s.paymentMethod]?.color, background: `${PAYMENTS[s.paymentMethod]?.color || '#94a3b8'}1f` }}>{paymentLabel(s.paymentMethod)}</span></td>
+                    <td data-label="Paid by">{paymentLabel(s.paymentMethod)}</td>
                     <td className="align-right amount-cell" data-label="Total">{moneyExact(s.totalAmount)}</td>
                     <td className={`align-right ${s.profit < 0 ? 'loss-cell' : 'profit-cell'}`} data-label="Profit">{moneyExact(s.profit)}</td>
                     <td className="align-right">

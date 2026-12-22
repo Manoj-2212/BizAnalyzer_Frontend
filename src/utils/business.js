@@ -1,7 +1,5 @@
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export const PALETTE = ['#8b7cff', '#27c9a5', '#f6b94a', '#f0788b', '#55b8e8', '#e58bb5', '#82c66b', '#94a3b8'];
-
 const rupees = (n, digits) => {
   const value = Number(n || 0);
   const text = Math.abs(value).toLocaleString('en-IN', {
@@ -25,22 +23,19 @@ export const moneyShort = (n) => {
 export const count = (n) => Number(n || 0).toLocaleString('en-IN');
 
 export const PAYMENTS = {
-  CASH: { label: 'Cash', color: '#34d399' },
-  UPI: { label: 'UPI', color: '#fbbf24' },
-  CARD: { label: 'Card', color: '#a5b4fc' },
-  BANK_TRANSFER: { label: 'Bank transfer', color: '#7dd3fc' }
+  CASH: 'Cash', UPI: 'UPI', CARD: 'Card', BANK_TRANSFER: 'Bank transfer'
 };
-export const paymentLabel = (method) => PAYMENTS[method]?.label || method || 'Other';
+export const paymentLabel = (method) => PAYMENTS[method] || method || 'Other';
 
 export const shortDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export const STOCK_STATES = {
-  out: { label: 'Out of stock', color: '#f87171' },
-  critical: { label: 'Critical', color: '#fb7185' },
-  low: { label: 'Low', color: '#fbbf24' },
-  healthy: { label: 'Healthy', color: '#34d399' },
-  overstock: { label: 'Overstock', color: '#a78bfa' }
+  out: { label: 'Out of stock', color: 'var(--bad)' },
+  critical: { label: 'Almost out', color: 'var(--bad)' },
+  low: { label: 'Running low', color: 'var(--warn)' },
+  healthy: { label: 'Enough', color: 'var(--good)' },
+  overstock: { label: 'Too much', color: 'var(--ink-3)' }
 };
 
 export const stockState = (product) => {

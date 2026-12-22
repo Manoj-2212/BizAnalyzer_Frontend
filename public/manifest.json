@@ -1,12 +1,12 @@
 {
   "short_name": "BizAnalyzer",
-  "name": "BizAnalyzer: Business & Sales Analyzer",
+  "name": "BizAnalyzer: The account book for your shop",
   "icons": [
     { "src": "logo192.png", "type": "image/png", "sizes": "192x192" },
     { "src": "logo512.png", "type": "image/png", "sizes": "512x512" }
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#0a0e1a",
-  "background_color": "#0a0e1a"
+  "theme_color": "#8c1d2f",
+  "background_color": "#8c1d2f"
 }

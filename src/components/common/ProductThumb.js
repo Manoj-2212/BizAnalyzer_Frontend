@@ -6,16 +6,16 @@ import {
 } from 'lucide-react';
 
 const ICONS = [
-  [/phone|mobile/, Smartphone, '#8b7cff'], [/laptop|computer|electronic/, Laptop, '#55b8e8'],
-  [/tablet/, Tablet, '#38bdf8'], [/televis|\btv/, Tv, '#a78bfa'], [/camera/, Camera, '#f472b6'],
-  [/audio|speaker/, Headphones, '#fb923c'], [/wearable|watch/, Watch, '#2dd4bf'],
-  [/shoe|footwear|sandal/, Footprints, '#fbbf24'], [/cloth|wear|fashion|apparel/, Shirt, '#f0788b'],
-  [/\bpet/, PawPrint, '#d6a06c'], [/grocer|food|staple|rice|snack|beverage|dairy/, Apple, '#82c66b'],
-  [/book|media/, BookOpen, '#60a5fa'], [/station|office/, PenLine, '#94a3b8'],
-  [/sport|fitness|outdoor/, Dumbbell, '#34d399'], [/health|wellness|medic/, HeartPulse, '#fb7185'],
-  [/beauty|cosmetic|personal/, Sparkles, '#e58bb5'], [/toy|baby|kid/, ToyBrick, '#facc15'],
-  [/luggage|travel|bag/, Luggage, '#22d3ee'], [/auto|\bcar|vehicle/, Car, '#cbd5e1'],
-  [/hardware|tool|electric|plumb/, Wrench, '#f59e0b'], [/home|kitchen|appliance|furnit/, Home, '#4ade80']
+  [/phone|mobile/, Smartphone], [/laptop|computer|electronic/, Laptop],
+  [/tablet/, Tablet], [/televis|\btv/, Tv], [/camera/, Camera],
+  [/audio|speaker/, Headphones], [/wearable|watch/, Watch],
+  [/shoe|footwear|sandal/, Footprints], [/cloth|wear|fashion|apparel/, Shirt],
+  [/\bpet/, PawPrint], [/grocer|food|staple|rice|snack|beverage|dairy/, Apple],
+  [/book|media/, BookOpen], [/station|office/, PenLine],
+  [/sport|fitness|outdoor/, Dumbbell], [/health|wellness|medic/, HeartPulse],
+  [/beauty|cosmetic|personal/, Sparkles], [/toy|baby|kid/, ToyBrick],
+  [/luggage|travel|bag/, Luggage], [/auto|\bcar|vehicle/, Car],
+  [/hardware|tool|electric|plumb/, Wrench], [/home|kitchen|appliance|furnit/, Home]
 ];
 
 // Shows the product photo, or an icon that matches its category.
@@ -30,9 +30,9 @@ export default function ProductThumb({ product, size = 42 }) {
     );
   }
   const text = (product.category || '').toLowerCase();
-  const [, Icon, color] = ICONS.find(([pattern]) => pattern.test(text)) || [null, Package, '#94a3b8'];
+  const [, Icon] = ICONS.find(([pattern]) => pattern.test(text)) || [null, Package];
   return (
-    <span className="thumb" style={{ width: size, height: size, color, background: `${color}22` }}>
+    <span className="thumb" style={{ width: size, height: size }}>
       <Icon size={size * 0.48} />
     </span>
   );

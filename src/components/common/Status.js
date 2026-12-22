@@ -11,20 +11,18 @@ export const TableSkeleton = ({ rows = 6, cols = 5 }) =>
   ));
 
 export const PageSkeleton = () => (
-  <div aria-label="Loading" role="status">
-    <div className="metric-grid">
-      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
-    </div>
-    <div className="analytics-grid main-charts" style={{ marginTop: 20 }}>
-      <div className="skeleton skeleton-chart" />
-      <div className="skeleton skeleton-chart" />
+  <div className="stack" role="status" aria-label="Loading">
+    <div className="sheet"><div className="skeleton skeleton-chart" /></div>
+    <div className="split">
+      <div className="sheet"><div className="skeleton skeleton-chart" /></div>
+      <div className="sheet"><div className="skeleton skeleton-chart" /></div>
     </div>
   </div>
 );
 
 export const LoadError = ({ onRetry }) => (
   <div className="card empty-state" role="alert">
-    <CloudOff size={44} />
+    <CloudOff size={36} strokeWidth={1.5} />
     <h3>We could not load this page</h3>
     <p>The server may still be starting. Please try again in a moment.</p>
     <button className="btn btn-primary" onClick={() => onRetry()}><RefreshCw size={16} /> Try again</button>
@@ -33,7 +31,7 @@ export const LoadError = ({ onRetry }) => (
 
 export const EmptyState = ({ icon: Icon, title, children }) => (
   <div className="empty-state">
-    {Icon && <Icon size={44} />}
+    {Icon && <Icon size={36} strokeWidth={1.5} />}
     <h3>{title}</h3>
     <p>{children}</p>
   </div>

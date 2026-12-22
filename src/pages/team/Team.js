@@ -62,7 +62,7 @@ function TeamList() {
   };
 
   return (
-    <div className="fade-in">
+    <div>
       <div className="page-top">
         <div className="page-header"><h1>Team</h1><p>Give each person their own login</p></div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><UserPlus size={17} /> Add member</button>
@@ -75,7 +75,7 @@ function TeamList() {
               {!data ? <TableSkeleton rows={3} cols={5} /> : data.map(m => (
                 <tr key={m.id}>
                   <td><div className="with-thumb"><span className="avatar">{m.username[0].toUpperCase()}</span><div><b>{m.username}</b><small className="muted block">{m.email}</small></div></div></td>
-                  <td data-label="Role"><span className={`badge ${m.role === 'ADMIN' ? 'badge-info' : 'badge-cyan'}`}>{m.role === 'ADMIN' ? 'Admin' : 'Staff'}</span></td>
+                  <td data-label="Role"><span className={`badge ${m.role === 'ADMIN' ? 'badge-info' : ''}`}>{m.role === 'ADMIN' ? 'Admin' : 'Staff'}</span></td>
                   <td data-label="Status"><span className={`badge ${m.active ? 'badge-success' : 'badge-danger'}`}>{m.active ? 'Active' : 'Off'}</span></td>
                   <td data-label="Added" className="nowrap">{m.createdAt ? shortDate(m.createdAt) : ''}</td>
                   <td className="align-right">

@@ -16,7 +16,7 @@ The backend runs on a free server that sleeps when idle, so the first sign-in ca
 - AI assistant that answers from your business totals
 - Admin and staff accounts, managed on the Team page
 
-**Stack:** React 19, React Router, Recharts, Axios, jsPDF
+**Stack:** React 19, React Router, Axios, jsPDF. Charts are plain HTML and CSS. The typeface is Anek Latin (SIL Open Font License).
 
 ## Run locally
 

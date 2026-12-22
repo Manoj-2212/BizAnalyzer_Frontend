@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, PackageOpen, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Download, PackageOpen, PackagePlus, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { errorMessage, fetchAllProducts } from 'api/axios';
 import { useAuth } from 'context/AuthContext';
@@ -56,10 +56,11 @@ export default function Inventory() {
   const { data: products, error, busy, reload, setData } = useApi('/products', fetchAllProducts);
   const { data: units } = useApi('/products/units-sold');
   const [filters, setFilters] = useState(() => ({
-    search: params.get('search') || '', category: '', brand: '', stock: '', price: '',
+    search: params.get('search') || '', category: '', brand: '', stock: params.get('stock') || '', price: '',
     sort: params.get('sort') || 'id-desc'
   }));
   const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
   const [editing, setEditing] = useState(null);
   const [restocking, setRestocking] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -116,16 +117,18 @@ export default function Inventory() {
 
   const totalPages = Math.ceil(rows.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(0, totalPages - 1));
-  const stats = [
-    ['Products', count(all.length)], ['Categories', count(options('category').length)],
-    ['Need restocking', count(all.filter(isLowStock).length), '#fbbf24'],
-    ['Stock value', money(all.reduce((sum, p) => sum + p.costPrice * p.stockQuantity, 0)), '#34d399']
+  const levels = [
+    ['', 'All', all.length],
+    ['needs', 'Needs restocking', all.filter(isLowStock).length],
+    ['out', 'Out of stock', all.filter(p => stockState(p) === 'out').length],
+    ['overstock', 'Too much', all.filter(p => stockState(p) === 'overstock').length]
   ];
+  const stockValue = all.reduce((sum, p) => sum + p.costPrice * p.stockQuantity, 0);
 
   return (
-    <div className="fade-in">
+    <div>
       <div className="page-top">
-        <div className="page-header"><h1>Inventory</h1><p>Products, prices and stock levels</p></div>
+        <div className="page-header"><h1>Stock</h1><p>{products ? `${count(all.length)} products, worth ${money(stockValue)} at cost` : 'Loading products...'}</p></div>
         <div className="page-actions">
           <button className="btn btn-outline" onClick={() => reload()} disabled={busy} aria-label="Refresh inventory"><RefreshCw size={17} className={busy ? 'animate-spin' : ''} /></button>
           <button className="btn btn-outline" onClick={exportCsv} disabled={!rows.length}><Download size={16} /> CSV</button>
@@ -133,13 +136,14 @@ export default function Inventory() {
         </div>
       </div>
 
-      <div className="stat-row">
-        {stats.map(([label, value, color]) => (
-          <div className="card" key={label}><span>{label}</span><strong style={{ color }}>{products ? value : <i className="skeleton" />}</strong></div>
-        ))}
-      </div>
-
       <div className="card flush">
+        <div className="tabs" role="group" aria-label="Stock level">
+          {levels.map(([key, label, total]) => (
+            <button key={label} aria-pressed={filters.stock === key} onClick={() => change('stock')({ target: { value: key } })}>
+              {label}{products && <span>{count(total)}</span>}
+            </button>
+          ))}
+        </div>
         <div className="filter-bar">
           <div className="filter-search"><Search size={18} />
             <input type="search" aria-label="Search products" placeholder="Search name, SKU, brand or category" value={filters.search} onChange={change('search')} />
@@ -147,39 +151,40 @@ export default function Inventory() {
           <select aria-label="Category" value={filters.category} onChange={change('category')}>
             <option value="">All categories</option>{options('category').map(x => <option key={x}>{x}</option>)}
           </select>
-          <select aria-label="Brand" value={filters.brand} onChange={change('brand')}>
-            <option value="">All brands</option>{options('brand').map(x => <option key={x}>{x}</option>)}
-          </select>
-          <select aria-label="Stock" value={filters.stock} onChange={change('stock')}>
-            <option value="">All stock levels</option><option value="needs">Needs restocking</option>
-            {Object.entries(STOCK_STATES).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
-          </select>
-          <select aria-label="Price" value={filters.price} onChange={change('price')}>
-            <option value="">All prices</option>{Object.entries(PRICES).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
-          </select>
           <select aria-label="Sort" value={filters.sort} onChange={change('sort')}>
             <option value="id-desc">Newest first</option><option value="name-asc">Name A to Z</option><option value="name-desc">Name Z to A</option>
             <option value="sellingPrice-asc">Lowest price</option><option value="sellingPrice-desc">Highest price</option>
             <option value="stockQuantity-asc">Lowest stock</option><option value="stockQuantity-desc">Highest stock</option>
             <option value="sold-desc">Most sold</option><option value="sold-asc">Least sold</option>
           </select>
+          <button className="btn btn-outline" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={16} /> Filters</button>
+          {(more || filters.brand || filters.price) && (
+            <>
+              <select aria-label="Brand" value={filters.brand} onChange={change('brand')}>
+                <option value="">All brands</option>{options('brand').map(x => <option key={x}>{x}</option>)}
+              </select>
+              <select aria-label="Price" value={filters.price} onChange={change('price')}>
+                <option value="">All prices</option>{Object.entries(PRICES).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </>
+          )}
         </div>
 
         {error && !products ? <LoadError onRetry={reload} /> : (
           <div className="table-container">
             <table className="stack-table">
-              <thead><tr><th>Product</th><th>Category</th><th>SKU</th><th className="align-right">Price</th><th className="align-right">Sold</th><th>Stock</th><th className="align-right">Actions</th></tr></thead>
+              <thead><tr><th>Product</th><th>Category</th><th>SKU</th><th className="align-right">Price</th><th className="align-right">Sold</th><th>In stock</th><th className="align-right">Actions</th></tr></thead>
               <tbody>
                 {!products ? <TableSkeleton rows={8} cols={7} /> : rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(p => {
                   const state = STOCK_STATES[stockState(p)];
                   return (
                     <tr key={p.id}>
                       <td><div className="with-thumb"><ProductThumb product={p} /><div><b>{p.name}</b><small className="muted block">{p.brand}</small></div></div></td>
-                      <td data-label="Category"><span className="badge badge-info">{p.category || 'None'}</span></td>
-                      <td data-label="SKU"><code>{p.sku}</code></td>
+                      <td data-label="Category">{p.category || 'None'}</td>
+                      <td data-label="SKU">{p.sku}</td>
                       <td className="align-right amount-cell" data-label="Price">{moneyExact(p.sellingPrice)}</td>
                       <td className="align-right" data-label="Sold">{units ? count(units[p.id]) : '…'}</td>
-                      <td data-label="Stock"><span className="stock" style={{ '--stock': state.color }}><b>{count(p.stockQuantity)}</b> {state.label}</span></td>
+                      <td data-label="In stock"><span className="stock" style={{ '--stock': state.color }}><b>{count(p.stockQuantity)}</b> {p.unit}<small>{state.label}</small></span></td>
                       <td className="align-right">
                         <div className="row-actions">
                           <button className="icon-btn" title="Add stock" aria-label={`Add stock for ${p.name}`} onClick={() => setRestocking(p)}><PackagePlus size={17} /></button>

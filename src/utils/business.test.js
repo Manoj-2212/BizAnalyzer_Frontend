@@ -1,6 +1,7 @@
 import {
   isLowStock, money, moneyShort, percentChange, saleTotals, stockState, toCsv, topWithOthers
 } from './business';
+import { niceMax } from 'components/common/Charts';
 
 test('sale totals take the discount off before GST', () => {
   const items = [{ price: 100, quantity: 2 }, { price: 50, quantity: 1 }];
@@ -32,4 +33,8 @@ test('small rows are added up as Others', () => {
 
 test('CSV cells cannot run as formulas', () => {
   expect(toCsv([['=1+1', 'a "b"', -5]])).toBe('"\'=1+1","a ""b""","-5"');
+});
+
+test('chart scales round up to a readable number', () => {
+  expect([0, 95, 130, 3400000].map(niceMax)).toEqual([4, 100, 160, 4000000]);
 });

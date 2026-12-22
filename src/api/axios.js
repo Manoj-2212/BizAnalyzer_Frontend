@@ -7,7 +7,7 @@ const api = axios.create({
     process.env.REACT_APP_API_URL ||
     'https://bizanalyzer-backend.onrender.com/api',
   headers: { 'Content-Type': 'application/json' },
-  timeout: 60000
+  timeout: 90000
 });
 
 api.interceptors.request.use((config) => {
@@ -19,28 +19,31 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const status = error.response?.status;
     const isLogin = error.config?.url?.startsWith('/auth/');
-    // ACCESS_DENIED means "signed in, but not allowed", so keep the session.
-    const notAllowed = error.response?.data?.errorCode === 'ACCESS_DENIED';
-
-    if (!isLogin && (status === 401 || (status === 403 && !notAllowed))) {
+    if (!isLogin && error.response?.status === 401) {
       window.dispatchEvent(new Event('session-expired'));
     }
     return Promise.reject(error);
   }
 );
 
+export const errorMessage = (error, fallback) =>
+  error.response?.data?.message || error.response?.data?.error || fallback;
+
+// The free server sleeps when idle. Calling it early hides part of the wait.
+export const wakeServer = () => api.get('/auth/health').catch(() => {});
+
 // Loads every page of a paged endpoint.
-export async function fetchAll(path, pageSize = 1000) {
+export async function fetchAll(path, params = {}) {
   const rows = [];
   for (let page = 0; ; page += 1) {
-    const { data } = await api.get(path, { params: { page, size: pageSize } });
-    if (Array.isArray(data)) return data;
+    const { data } = await api.get(path, { params: { ...params, page, size: 1000 } });
     const content = data?.content || [];
     rows.push(...content);
     if (!content.length || page + 1 >= (data.totalPages || 0)) return rows;
   }
 }
+
+export const fetchAllProducts = () => fetchAll('/products');
 
 export default api;

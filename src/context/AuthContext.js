@@ -6,6 +6,7 @@ import React, {
   useState
 } from 'react';
 import { SESSION_KEYS } from 'api/axios';
+import { clearApiCache } from 'hooks/useApi';
 
 const AuthContext = createContext();
 
@@ -23,6 +24,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = useCallback(() => {
+    clearApiCache();
+    sessionStorage.removeItem('chat');
     SESSION_KEYS.forEach(k => localStorage.removeItem(k));
     setUser(null);
   }, []);

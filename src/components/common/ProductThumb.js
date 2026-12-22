@@ -6,16 +6,16 @@ import {
 } from 'lucide-react';
 
 const ICONS = [
-  [/phone|mobile/, Smartphone], [/laptop|computer|electronic/, Laptop],
-  [/tablet/, Tablet], [/televis|\btv/, Tv], [/camera/, Camera],
-  [/audio|speaker/, Headphones], [/wearable|watch/, Watch],
-  [/shoe|footwear|sandal/, Footprints], [/cloth|wear|fashion|apparel/, Shirt],
-  [/\bpet/, PawPrint], [/grocer|food|staple|rice|snack|beverage|dairy/, Apple],
-  [/book|media/, BookOpen], [/station|office/, PenLine],
-  [/sport|fitness|outdoor/, Dumbbell], [/health|wellness|medic/, HeartPulse],
-  [/beauty|cosmetic|personal/, Sparkles], [/toy|baby|kid/, ToyBrick],
-  [/luggage|travel|bag/, Luggage], [/auto|\bcar|vehicle/, Car],
-  [/hardware|tool|electric|plumb/, Wrench], [/home|kitchen|appliance|furnit/, Home]
+  [/phone|mobile/, Smartphone, 'violet'], [/laptop|computer|electronic/, Laptop, 'sky'],
+  [/tablet/, Tablet, 'mint'], [/televis|\btv/, Tv, 'lamp'], [/camera/, Camera, 'coral'],
+  [/audio|speaker/, Headphones, 'pink'], [/wearable|watch/, Watch, 'lime'],
+  [/shoe|footwear|sandal/, Footprints, 'violet'], [/cloth|wear|fashion|apparel/, Shirt, 'sky'],
+  [/\bpet/, PawPrint, 'mint'], [/grocer|food|staple|rice|snack|beverage|dairy/, Apple, 'lamp'],
+  [/book|media/, BookOpen, 'coral'], [/station|office/, PenLine, 'pink'],
+  [/sport|fitness|outdoor/, Dumbbell, 'lime'], [/health|wellness|medic/, HeartPulse, 'violet'],
+  [/beauty|cosmetic|personal/, Sparkles, 'sky'], [/toy|baby|kid/, ToyBrick, 'mint'],
+  [/luggage|travel|bag/, Luggage, 'lamp'], [/auto|\bcar|vehicle/, Car, 'coral'],
+  [/hardware|tool|electric|plumb/, Wrench, 'pink'], [/home|kitchen|appliance|furnit/, Home, 'lime']
 ];
 
 // Shows the product photo, or an icon that matches its category.
@@ -30,9 +30,9 @@ export default function ProductThumb({ product, size = 42 }) {
     );
   }
   const text = (product.category || '').toLowerCase();
-  const [, Icon] = ICONS.find(([pattern]) => pattern.test(text)) || [null, Package];
+  const [, Icon, color] = ICONS.find(([pattern]) => pattern.test(text)) || [null, Package, 'violet'];
   return (
-    <span className="thumb" style={{ width: size, height: size }}>
+    <span className="thumb" style={{ width: size, height: size, '--tile': `var(--${color})` }}>
       <Icon size={size * 0.48} />
     </span>
   );

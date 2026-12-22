@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { errorMessage } from 'api/axios';
 import { useAuth } from 'context/AuthContext';
+import shop from 'assets/shop-night.svg';
 
 // Public demo account with staff rights. It cannot delete sales or manage people.
 const DEMO = { username: 'staff', password: 'staff123' };
@@ -46,10 +47,18 @@ export default function Login() {
   };
 
   return (
-    <main className="book cloth">
-      <div className="label" data-theme="light">
-        <h1>BizAnalyzer</h1>
-        <p>The account book for your shop</p>
+    <main className="login">
+      <div className="login-scene">
+        <img src={shop} alt="" />
+        <div>
+          <h2>Know what your shop earned today</h2>
+          <p>Bill customers, track stock and see your profit in one place.</p>
+        </div>
+      </div>
+      <div className="login-form">
+        <div className="brand"><img src="/favicon.svg" alt="" />BizAnalyzer</div>
+        <h1>Sign in</h1>
+        <p>Use the login your shop gave you.</p>
         <form onSubmit={(e) => { e.preventDefault(); signIn(form); }}>
           <label>Username
             <input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={set('username')} />

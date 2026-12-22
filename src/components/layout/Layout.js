@@ -9,13 +9,13 @@ import { useAuth } from 'context/AuthContext';
 import { useTheme } from 'hooks/useTheme';
 
 const PAGES = [
-  { to: '/dashboard', label: 'Today', icon: BookOpenText },
-  { to: '/sales', label: 'Sales', icon: ReceiptIndianRupee },
-  { to: '/inventory', label: 'Stock', icon: Package },
-  { to: '/alerts', label: 'Alerts', icon: Bell },
-  { to: '/reports', label: 'Reports', icon: FileChartColumn },
-  { to: '/chat', label: 'Assistant', icon: MessageCircleQuestion },
-  { to: '/team', label: 'Team', icon: Users, adminOnly: true }
+  { to: '/dashboard', label: 'Today', icon: BookOpenText, color: 'var(--violet)' },
+  { to: '/sales', label: 'Sales', icon: ReceiptIndianRupee, color: 'var(--lamp)' },
+  { to: '/inventory', label: 'Stock', icon: Package, color: 'var(--mint)' },
+  { to: '/alerts', label: 'Alerts', icon: Bell, color: 'var(--coral)' },
+  { to: '/reports', label: 'Reports', icon: FileChartColumn, color: 'var(--sky)' },
+  { to: '/chat', label: 'Assistant', icon: MessageCircleQuestion, color: 'var(--pink)' },
+  { to: '/team', label: 'Team', icon: Users, color: 'var(--lime)', adminOnly: true }
 ];
 
 const typing = (el) => el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
@@ -61,24 +61,24 @@ export default function Layout() {
 
   return (
     <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
-      <header className="phone-top cloth">
-        <div className="brand">BizAnalyzer</div>
+      <header className="phone-top">
+        <div className="brand"><img src="/favicon.svg" alt="" />BizAnalyzer</div>
         <Link className="icon-btn" to="/alerts" aria-label={`Alerts, ${alerts} unread`}><Bell size={22} />{badge}</Link>
       </header>
 
       <button className="scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
-      <aside className="cover cloth" id="menu">
-        <div className="brand">BizAnalyzer</div>
-        <Link className="new-sale" to="/sales?new=1" title="Press N on any page"><Plus size={19} /> New sale</Link>
+      <aside className="side" id="menu">
+        <div className="brand"><img src="/favicon.svg" alt="" />BizAnalyzer</div>
+        <Link className="btn btn-primary" to="/sales?new=1" title="Press N on any page"><Plus size={19} /> New sale</Link>
         <nav aria-label="Pages">
-          {PAGES.filter(p => !p.adminOnly || isAdmin).map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to}><Icon size={20} />{label}{to === '/alerts' && badge}</NavLink>
+          {PAGES.filter(p => !p.adminOnly || isAdmin).map(({ to, label, icon: Icon, color }) => (
+            <NavLink key={to} to={to} style={{ '--tile': color }}><span className="tile"><Icon size={19} /></span>{label}{to === '/alerts' && badge}</NavLink>
           ))}
         </nav>
-        <div className="cover-foot">
-          <p><b>{user?.username}</b><small>{isAdmin ? 'Admin' : 'Staff'}</small></p>
-          <button className="cover-action" onClick={toggleTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}{dark ? 'Light colours' : 'Dark colours'}</button>
-          <button className="cover-action" onClick={() => { logout(); navigate('/login'); }}><LogOut size={18} />Sign out</button>
+        <div className="side-foot">
+          <p><span className="avatar">{user?.username?.[0]?.toUpperCase()}</span><span><b>{user?.username}</b><small>{isAdmin ? 'Admin' : 'Staff'}</small></span></p>
+          <button className="side-action" onClick={toggleTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}{dark ? 'Light colours' : 'Dark colours'}</button>
+          <button className="side-action" onClick={() => { logout(); navigate('/login'); }}><LogOut size={18} />Sign out</button>
         </div>
       </aside>
 

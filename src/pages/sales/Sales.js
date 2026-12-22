@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { 
   Search, 
   Plus, 
@@ -18,12 +18,11 @@ import {
   CheckCircle,
   Tag
 } from 'lucide-react';
-import api from 'api/axios';
+import api, { fetchAll } from 'api/axios';
+import { useAuth } from 'context/AuthContext';
+import { salesYears } from 'utils/business';
 import toast from 'react-hot-toast';
 import { TableSkeleton } from '../../components/common/Skeleton';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 export default function Sales() {
   const [sales, setSales] = useState([]);
@@ -57,8 +56,7 @@ export default function Sales() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const demoMode = isDemoMode();
+  const { isAdmin } = useAuth();
   const [yearFilter, setYearFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const pageSize = 10;
@@ -66,19 +64,17 @@ export default function Sales() {
   useEffect(() => {
     fetchSales();
     fetchProducts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, yearFilter, paymentFilter]);
+  }, []);
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [search, sortBy, yearFilter, paymentFilter]);
 
   const fetchSales = async () => {
     setLoading(true);
-    if (isDemoMode()) { let all=DEMO_SALES.filter(s => (yearFilter === 'ALL' || new Date(s.saleDate).getFullYear() === Number(yearFilter)) && (paymentFilter === 'ALL' || s.paymentMethod === paymentFilter)); all=[...all].sort((a,b)=>new Date(b.saleDate)-new Date(a.saleDate)); setSales(all.slice(currentPage*pageSize,(currentPage+1)*pageSize)); setTotalPages(Math.ceil(all.length/pageSize)); setLoading(false); return; }
     try {
-      const res = await api.get(`/sales?page=${currentPage}&size=${pageSize}`);
-      if (res.data && res.data.content) {
-        setSales(res.data.content);
-        setTotalPages(res.data.totalPages || 0);
-      }
-    } catch (err) {
+      setSales(await fetchAll('/sales'));
+    } catch {
       toast.error('Failed to load sales history');
     } finally {
       setLoading(false);
@@ -86,11 +82,11 @@ export default function Sales() {
   };
 
   const fetchProducts = async () => {
-    if (isDemoMode()) { setProducts(DEMO_PRODUCTS); return; }
     try {
-      const res = await api.get('/products?size=1000');
-      if (res.data && res.data.content) setProducts(res.data.content);
-    } catch {}
+      setProducts(await fetchAll('/products'));
+    } catch {
+      toast.error('Failed to load products');
+    }
   };
 
   const handleAddItem = () => {
@@ -98,8 +94,10 @@ export default function Sales() {
     const product = products.find(p => p.id === parseInt(selectedProduct));
     if (!product) return;
     if (newSale.items.find(item => item.productId === product.id)) { toast.error('Product already added'); return; }
-    if (quantity > product.stockQuantity) { toast.error(`Only ${product.stockQuantity} in stock`); return; }
-    setNewSale({ ...newSale, items: [...newSale.items, { productId: product.id, name: product.name, sku: product.sku, quantity: parseInt(quantity), price: product.sellingPrice, total: product.sellingPrice * parseInt(quantity) }] });
+    const count = Number(quantity);
+    if (!Number.isInteger(count) || count < 1) { toast.error('Enter a quantity of 1 or more'); return; }
+    if (count > product.stockQuantity) { toast.error(`Only ${product.stockQuantity} in stock`); return; }
+    setNewSale({ ...newSale, items: [...newSale.items, { productId: product.id, name: product.name, sku: product.sku, quantity: count, price: product.sellingPrice, total: product.sellingPrice * count }] });
     setSelectedProduct(''); setQuantity(1);
   };
 
@@ -122,6 +120,7 @@ export default function Sales() {
       setShowModal(false);
       setNewSale({ customerName: '', customerPhone: '', customerEmail: '', paymentMethod: 'CASH', discountPercent: 0, discountAmount: 0, discountType: 'percent', taxPercent: 18, notes: '', items: [] });
       fetchSales();
+      fetchProducts();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create sale');
     }
@@ -140,15 +139,19 @@ export default function Sales() {
       setSaleToDelete(null);
       fetchSales();
     } catch (err) {
-      const msg = err.response?.status === 404 ? 'Endpoint not found — please restart the backend.' : 'Error deleting sale record';
+      const msg = err.response?.status === 404 ? 'This sale no longer exists.' : 'Error deleting sale record';
       toast.error(msg);
     } finally {
       setIsDeleting(false);
     }
   };
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
     try {
+      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable')
+      ]);
       const doc = new jsPDF();
       doc.setFontSize(20);
       doc.text('Business Analyzer - Sales Report', 14, 20);
@@ -156,13 +159,36 @@ export default function Sales() {
       doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 28);
       autoTable(doc, {
         head: [['Invoice', 'Customer', 'Date', 'Total', 'Payment', 'Status']],
-        body: sales.map(s => [s.invoiceNumber || 'N/A', s.customerName || 'Walk-in', new Date(s.saleDate).toLocaleDateString(), `₹${s.totalAmount?.toLocaleString('en-IN')}`, s.paymentMethod, s.status]),
+        body: filteredSales.map(s => [s.invoiceNumber || 'N/A', s.customerName || 'Walk-in', new Date(s.saleDate).toLocaleDateString(), `Rs. ${fmt(s.totalAmount)}`, s.paymentMethod, s.status]),
         startY: 35, theme: 'grid', headStyles: { fillColor: [79, 70, 229] }
       });
       doc.save(`Sales_Report_${new Date().toISOString().split('T')[0]}.pdf`);
       toast.success('PDF Exported!');
     } catch { toast.error('Failed to generate PDF'); }
   };
+
+  const filteredSales = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const [field, direction] = sortBy.split('-');
+    const sign = direction === 'asc' ? 1 : -1;
+    const compare = {
+      date: (a, b) => new Date(a.saleDate) - new Date(b.saleDate),
+      amount: (a, b) => Number(a.totalAmount) - Number(b.totalAmount),
+      profit: (a, b) => Number(a.profit || 0) - Number(b.profit || 0),
+      customer: (a, b) => (a.customerName || '').localeCompare(b.customerName || '')
+    }[field];
+
+    return sales
+      .filter(s =>
+        (!q || `${s.invoiceNumber || ''} ${s.customerName || ''}`.toLowerCase().includes(q)) &&
+        (yearFilter === 'ALL' || new Date(s.saleDate).getFullYear() === Number(yearFilter)) &&
+        (paymentFilter === 'ALL' || s.paymentMethod === paymentFilter)
+      )
+      .sort((a, b) => sign * compare(a, b));
+  }, [sales, search, sortBy, yearFilter, paymentFilter]);
+
+  const totalPages = Math.ceil(filteredSales.length / pageSize);
+  const pageSales = filteredSales.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   // Safe number formatter
   const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -172,26 +198,25 @@ export default function Sales() {
   return (
     <div className="fade-in">
       {/* Header */}
-      {demoMode && <div className="demo-notice">Demo sales ledger · 600 sample orders across 2025–2026. New transactions and deletion are disabled to protect your live database.</div>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 24 }}>
+      <div className="page-top">
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'Space Grotesk', marginBottom: 4 }}>Sales & Billing</h1>
+          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)', marginBottom: 4 }}>Sales & Billing</h1>
           <p style={{ color: 'var(--text-muted)' }}>Track transactions and generate invoices</p>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
           <button className="btn btn-outline" onClick={exportPDF}><Download size={18} /> PDF Report</button>
-          {!demoMode && <button className="btn btn-primary" style={{ gap: 8 }} onClick={() => setShowModal(true)}><Plus size={18} /> New Transaction</button>}
+          <button className="btn btn-primary" style={{ gap: 8 }} onClick={() => setShowModal(true)}><Plus size={18} /> New Transaction</button>
         </div>
       </div>
 
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: 12 }}>
-          <div style={{ position: 'relative', flex: 1 }}>
+        <div className="filter-bar" style={{ borderBottom: '1px solid var(--border-color)' }}>
+          <div className="filter-search">
             <Search size={18} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
             <input type="text" placeholder="Search by invoice or customer..." className="form-control" style={{ paddingLeft: 40, width: '100%' }} value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <select className="form-control" style={{width:125}} value={yearFilter} onChange={e=>setYearFilter(e.target.value)}><option value="ALL">All years</option><option value="2025">2025</option><option value="2026">2026</option></select>
+          <select className="form-control" style={{width:125}} value={yearFilter} onChange={e=>setYearFilter(e.target.value)}><option value="ALL">All years</option>{salesYears(sales).map(y => <option key={y} value={y}>{y}</option>)}</select>
           <select className="form-control" style={{width:145}} value={paymentFilter} onChange={e=>setPaymentFilter(e.target.value)}><option value="ALL">All payments</option><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="CARD">Card</option><option value="BANK_TRANSFER">Bank transfer</option></select>
           <select
             className="form-control" style={{ width: 200 }}
@@ -206,7 +231,7 @@ export default function Sales() {
             <option value="customer-asc">Customer: A → Z</option>
             <option value="customer-desc">Customer: Z → A</option>
           </select>
-          <button className="btn btn-outline" onClick={fetchSales}><RefreshCw size={18} className={loading ? 'animate-spin' : ''} /></button>
+          <button className="btn btn-outline" onClick={fetchSales} aria-label="Refresh sales"><RefreshCw size={18} className={loading ? 'animate-spin' : ''} /></button>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -224,27 +249,10 @@ export default function Sales() {
             </thead>
             <tbody>
               {loading ? <TableSkeleton rows={5} cols={7} /> :
-               sales.length === 0 ? (
+               pageSales.length === 0 ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-muted)' }}>No transactions found</td></tr>
                ) : (
-                [...sales]
-                .filter(s =>
-                  ((s.invoiceNumber || '').toLowerCase().includes(search.toLowerCase()) || (s.customerName || '').toLowerCase().includes(search.toLowerCase())) &&
-                  (yearFilter === 'ALL' || new Date(s.saleDate).getFullYear() === Number(yearFilter)) &&
-                  (paymentFilter === 'ALL' || s.paymentMethod === paymentFilter)
-                )
-                .sort((a, b) => {
-                  if (sortBy === 'date-desc') return new Date(b.saleDate) - new Date(a.saleDate);
-                  if (sortBy === 'date-asc')  return new Date(a.saleDate) - new Date(b.saleDate);
-                  if (sortBy === 'amount-desc') return Number(b.totalAmount) - Number(a.totalAmount);
-                  if (sortBy === 'amount-asc')  return Number(a.totalAmount) - Number(b.totalAmount);
-                  if (sortBy === 'profit-desc') return Number(b.profit || 0) - Number(a.profit || 0);
-                  if (sortBy === 'profit-asc') return Number(a.profit || 0) - Number(b.profit || 0);
-                  if (sortBy === 'customer-asc')  return (a.customerName || '').localeCompare(b.customerName || '');
-                  if (sortBy === 'customer-desc') return (b.customerName || '').localeCompare(a.customerName || '');
-                  return 0;
-                })
-                .map(sale => (
+                pageSales.map(sale => (
                   <tr key={sale.id}>
                     <td style={{ paddingLeft: 24 }}>
                       <div style={{ fontWeight: 700, color: 'var(--primary)', fontFamily: 'monospace', fontSize: 13 }}>{sale.invoiceNumber}</div>
@@ -266,7 +274,7 @@ export default function Sales() {
                         <button className="btn btn-outline" style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }} onClick={() => openDetail(sale)} title="View Details">
                           <Eye size={14} /> View
                         </button>
-                        <button className="btn btn-outline" style={{ padding: 6, color: 'var(--danger)' }} onClick={() => demoMode ? toast('Demo records are read-only.') : confirmDeleteSale(sale)} title="Delete"><Trash2 size={14} /></button>
+                        {isAdmin && <button className="btn btn-outline" style={{ padding: 6, color: 'var(--danger)' }} onClick={() => confirmDeleteSale(sale)} title="Delete" aria-label={`Delete ${sale.invoiceNumber}`}><Trash2 size={14} /></button>}
                       </div>
                     </td>
                   </tr>
@@ -279,7 +287,7 @@ export default function Sales() {
         {!loading && totalPages > 1 && (
           <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
             <button className="btn btn-outline" disabled={currentPage === 0} onClick={() => setCurrentPage(p => p - 1)}>Prev</button>
-            <span style={{ alignSelf: 'center' }}>Page {currentPage + 1} of {totalPages}</span>
+            <span style={{ alignSelf: 'center' }}>Page {currentPage + 1} of {totalPages} ({filteredSales.length} sales)</span>
             <button className="btn btn-outline" disabled={currentPage >= totalPages - 1} onClick={() => setCurrentPage(p => p + 1)}>Next</button>
           </div>
         )}
@@ -314,7 +322,7 @@ export default function Sales() {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-                <button onClick={() => setShowDetailModal(false)} style={{ background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: 8, padding: 8, cursor: 'pointer', color: '#fff' }}><X size={20} /></button>
+                <button onClick={() => setShowDetailModal(false)} aria-label="Close" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: 8, padding: 8, cursor: 'pointer', color: '#fff' }}><X size={20} /></button>
                 <span style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', padding: '4px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
                   <CheckCircle size={12} style={{ display: 'inline', marginRight: 4, verticalAlign: 'middle' }} />{selectedSale.status}
                 </span>
@@ -323,7 +331,7 @@ export default function Sales() {
 
             <div style={{ padding: 32 }}>
               {/* Customer Info + Payment */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
+              <div className="grid-2" style={{ gap: 20, marginBottom: 28 }}>
                 {/* Customer */}
                 <div style={{ background: 'var(--bg-secondary)', borderRadius: 12, padding: 20 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--text-muted)', marginBottom: 14, textTransform: 'uppercase' }}>Customer Info</div>
@@ -444,7 +452,7 @@ export default function Sales() {
                     {Number(selectedSale.discountAmount) > 0 && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
                         <span style={{ color: '#ef4444', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Tag size={12} /> Discount ({Number(selectedSale.discountPercent || 0).toFixed(0)}%)
+                          <Tag size={12} /> Discount{Number(selectedSale.discountPercent) > 0 && ` (${Number(selectedSale.discountPercent)}%)`}
                         </span>
                         <span style={{ fontWeight: 600, color: '#ef4444' }}>-₹{fmt(selectedSale.discountAmount)}</span>
                       </div>
@@ -479,8 +487,8 @@ export default function Sales() {
       {showModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(4px)' }}>
           <div className="card fade-in" style={{ width: '90%', maxWidth: 800, maxHeight: '95vh', overflowY: 'auto', padding: 32, position: 'relative' }}>
-            <button onClick={() => setShowModal(false)} style={{ position: 'absolute', right: 24, top: 24, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={24} /></button>
-            <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 24, fontFamily: 'Space Grotesk' }}>New Transaction</h2>
+            <button onClick={() => setShowModal(false)} aria-label="Close" style={{ position: 'absolute', right: 24, top: 24, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={24} /></button>
+            <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 24, fontFamily: 'var(--font-heading)' }}>New Transaction</h2>
             <form onSubmit={handleSubmitSale}>
               <div className="grid-2" style={{ marginBottom: 20 }}>
                 <div>
@@ -509,8 +517,8 @@ export default function Sales() {
                   <tbody>
                     {newSale.items.map(item => (
                       <tr key={item.productId}>
-                        <td>{item.name}</td><td>{item.quantity}</td><td>₹{item.price}</td>
-                        <td style={{ fontWeight: 600 }}>₹{item.total}</td>
+                        <td>{item.name}</td><td>{item.quantity}</td><td>₹{fmt(item.price)}</td>
+                        <td style={{ fontWeight: 600 }}>₹{fmt(item.total)}</td>
                         <td><button type="button" onClick={() => removeItem(item.productId)} style={{ color: 'var(--danger)', background: 'none', border: 'none' }}><Trash2 size={16}/></button></td>
                       </tr>
                     ))}
@@ -533,8 +541,8 @@ export default function Sales() {
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>Subtotal: ₹{calculateSubtotal().toLocaleString('en-IN')}</div>
-                    <div style={{ fontSize: 24, fontWeight: 800, marginTop: 8 }}>Total: ₹{calculateTotal().toLocaleString('en-IN')}</div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>Subtotal: ₹{fmt(calculateSubtotal())}</div>
+                    <div style={{ fontSize: 24, fontWeight: 800, marginTop: 8 }}>Total: ₹{fmt(calculateTotal())}</div>
                   </div>
                 </div>
               </div>
@@ -550,7 +558,7 @@ export default function Sales() {
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, backdropFilter: 'blur(4px)' }}>
-          <div className="card slide-up" style={{ maxWidth: 400, padding: 32, textAlign: 'center' }}>
+          <div className="card fade-in" style={{ maxWidth: 400, padding: 32, textAlign: 'center' }}>
             <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#fee2e2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
               <AlertCircle size={32} />
             </div>

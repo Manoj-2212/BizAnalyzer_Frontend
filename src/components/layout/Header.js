@@ -38,14 +38,13 @@ export default function Header({ onMenuClick }) {
   };
 
   return (
-    <header style={{
+    <header className="app-header" style={{
       height: 70,
       background: 'var(--bg-secondary)',
       borderBottom: '1px solid var(--border)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: '0 28px',
       position: 'sticky',
       top: 0,
       zIndex: 100
@@ -55,7 +54,7 @@ export default function Header({ onMenuClick }) {
         alignItems: 'center',
         gap: 16
       }}>
-        <button onClick={onMenuClick} style={{
+        <button onClick={onMenuClick} aria-label="Toggle menu" style={{
           background: 'none',
           border: 'none',
           color: 'var(--text-muted)',
@@ -72,11 +71,11 @@ export default function Header({ onMenuClick }) {
             fontSize: 18,
             fontWeight: 700,
             color: 'var(--text-primary)',
-            fontFamily: 'Space Grotesk'
+            fontFamily: 'var(--font-heading)'
           }}>
             {title}
           </h2>
-          <p style={{
+          <p className="header-date" style={{
             fontSize: 12,
             color: 'var(--text-muted)',
             marginTop: 1
@@ -98,6 +97,7 @@ export default function Header({ onMenuClick }) {
       }}>
         <button
           onClick={() => navigate('/alerts')}
+          aria-label={`Alerts, ${alertCount} unread`}
           style={{
             position: 'relative',
             background: 'var(--bg-card)',
@@ -131,7 +131,7 @@ export default function Header({ onMenuClick }) {
           )}
         </button>
 
-        <button onClick={handleLogout} style={{
+        <button onClick={handleLogout} aria-label="Logout" style={{
           display: 'flex',
           alignItems: 'center',
           gap: 8,
@@ -147,7 +147,7 @@ export default function Header({ onMenuClick }) {
           transition: 'all 0.2s'
         }}>
           <LogOut size={15} />
-          Logout
+          <span className="logout-label">Logout</span>
         </button>
       </div>
     </header>

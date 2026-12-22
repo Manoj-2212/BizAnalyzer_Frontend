@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -9,37 +9,22 @@ import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/layout/Layout';
 import Login from './pages/auth/Login';
-import Dashboard from './pages/dashboard/Dashboard';
-import Inventory from './pages/inventory/Inventory';
-import Sales from './pages/sales/Sales';
-import Reports from './pages/reports/Reports';
-import Alerts from './pages/alerts/Alerts';
-import Chat from './pages/chat/Chat';
+
+const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
+const Inventory = lazy(() => import('./pages/inventory/Inventory'));
+const Sales = lazy(() => import('./pages/sales/Sales'));
+const Reports = lazy(() => import('./pages/reports/Reports'));
+const Alerts = lazy(() => import('./pages/alerts/Alerts'));
+const Chat = lazy(() => import('./pages/chat/Chat'));
 
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
-  if (loading) return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      height: '100vh',
-      background: '#0a0e1a',
-      color: '#6366f1',
-      fontSize: 18,
-      fontWeight: 600,
-      gap: 12
-    }}>
-      <div className="spinner" style={{
-        width: 32,
-        height: 32,
-        border: '3px solid #1e293b',
-        borderTopColor: '#6366f1'
-      }}/>
-      Loading...
-    </div>
-  );
-  return user ? children : <Navigate to="/login" />;
+  const { user } = useAuth();
+  return user ? children : <Navigate to="/login" replace />;
+};
+
+const PublicRoute = ({ children }) => {
+  const { user } = useAuth();
+  return user ? <Navigate to="/dashboard" replace /> : children;
 };
 
 function App() {
@@ -71,14 +56,18 @@ function App() {
           }}
         />
         <Routes>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={
+            <PublicRoute>
+              <Login />
+            </PublicRoute>
+          } />
           <Route path="/" element={
             <ProtectedRoute>
               <Layout />
             </ProtectedRoute>
           }>
             <Route index element={
-              <Navigate to="/dashboard" />
+              <Navigate to="/dashboard" replace />
             } />
             <Route path="dashboard"
               element={<Dashboard />} />
@@ -93,6 +82,7 @@ function App() {
             <Route path="chat"
               element={<Chat />} />
           </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
     </AuthProvider>

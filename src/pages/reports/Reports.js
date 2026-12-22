@@ -9,9 +9,9 @@ import {
   ShoppingCart, Package, RefreshCw,
   Calendar, Award, TrendingDown, AlertTriangle
 } from 'lucide-react';
-import api from 'api/axios';
+import { fetchAll } from 'api/axios';
+import { inPeriod, money, revenueByCategory, salesYears, sumBy } from 'utils/business';
 import toast from 'react-hot-toast';
-import { DEMO_PRODUCTS, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -27,7 +27,7 @@ const CustomTooltip = ({ active, payload, label }) => {
         <p style={{ color: '#94a3b8', marginBottom: 6, fontWeight: 700 }}>{label}</p>
         {payload.map((p, i) => (
           <p key={i} style={{ color: p.color, fontWeight: 600 }}>
-            {p.name}: ₹{Number(p.value).toLocaleString('en-IN')}
+            {p.name}: {money(p.value)}
           </p>
         ))}
       </div>
@@ -40,9 +40,8 @@ export default function Reports() {
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedYear, setSelectedYear] = useState('2026');
+  const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear()));
   const [selectedMonth, setSelectedMonth] = useState('all');
-  const demoMode = isDemoMode();
 
   useEffect(() => {
     fetchData();
@@ -50,19 +49,14 @@ export default function Reports() {
 
   const fetchData = async () => {
     setLoading(true);
-    if (isDemoMode()) { setSales(DEMO_SALES); setProducts(DEMO_PRODUCTS); setLoading(false); return; }
     try {
-      const [salesRes, productsRes] = await Promise.all([
-        api.get('/sales?size=2000'),
-        api.get('/products?size=2000')
+      const [salesRows, productRows] = await Promise.all([
+        fetchAll('/sales'),
+        fetchAll('/products')
       ]);
-
-      const salesData = salesRes.data.content || salesRes.data || [];
-      const productsData = productsRes.data.content || productsRes.data || [];
-      setSales(Array.isArray(salesData) ? salesData : []);
-      setProducts(Array.isArray(productsData) ? productsData : []);
-    } catch (err) {
-      console.error('Reports error:', err);
+      setSales(salesRows);
+      setProducts(productRows);
+    } catch {
       toast.error('Failed to load analytical reports');
     } finally {
       setLoading(false);
@@ -77,14 +71,14 @@ export default function Reports() {
   );
 
   // Filter sales by the selected year first, then month
-  const yearSales = sales.filter(s => new Date(s.saleDate).getFullYear() === parseInt(selectedYear));
+  const yearSales = sales.filter(s => inPeriod(s, selectedYear));
 
   const filteredSales = selectedMonth === 'all'
     ? yearSales
     : yearSales.filter(s => new Date(s.saleDate).getMonth() === parseInt(selectedMonth));
 
-  const totalRevenue = filteredSales.reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0);
-  const totalProfit  = filteredSales.reduce((acc, s) => acc + (Number(s.profit) || 0), 0);
+  const totalRevenue = sumBy(filteredSales, 'totalAmount');
+  const totalProfit  = sumBy(filteredSales, 'profit');
 
   const totalSalesCount = filteredSales.length;
   const profitMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : 0;
@@ -95,8 +89,8 @@ export default function Reports() {
     const monthSales = yearSales.filter(s => new Date(s.saleDate).getMonth() === idx);
     return {
       month: mon,
-      revenue: monthSales.reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0),
-      profit:  monthSales.reduce((acc, s) => acc + (Number(s.profit) || 0), 0)
+      revenue: sumBy(monthSales, 'totalAmount'),
+      profit:  sumBy(monthSales, 'profit')
     };
   }).filter(d => d.revenue > 0 || d.profit > 0); // hide months with no data
 
@@ -119,14 +113,14 @@ export default function Reports() {
   };
 
   const categoryData = buildPieData(products, 'stockQuantity', 'category');
+  const revenueData = revenueByCategory(filteredSales).slice(0, 8);
   const paymentData = buildPieData(filteredSales, 'totalAmount', 'paymentMethod');
 
   return (
     <div className="fade-in">
-      {demoMode && <div className="demo-notice">Demo reporting workspace · 600 consistent sample transactions and 120 products across 2025–2026. No database records were changed.</div>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 32 }}>
+      <div className="page-top">
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'Space Grotesk' }}>Reports & Insights</h1>
+          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>Reports & Insights</h1>
           <p style={{ color: 'var(--text-muted)' }}>Business intelligence and trend analysis</p>
         </div>
         
@@ -138,8 +132,7 @@ export default function Reports() {
             value={selectedYear}
             onChange={e => { setSelectedYear(e.target.value); setSelectedMonth('all'); }}
           >
-            <option value="2025">2025</option>
-            <option value="2026">2026</option>
+            {salesYears(sales).map(y => <option key={y} value={y}>{y}</option>)}
           </select>
 
           {/* Month Selector */}
@@ -157,7 +150,7 @@ export default function Reports() {
               ))}
             </select>
           </div>
-          <button className="btn btn-outline" style={{ padding: 10 }} onClick={fetchData}>
+          <button className="btn btn-outline" style={{ padding: 10 }} onClick={fetchData} aria-label="Refresh reports">
             <RefreshCw size={18} />
           </button>
         </div>
@@ -165,27 +158,27 @@ export default function Reports() {
 
       <div className="grid-4" style={{ marginBottom: 32 }}>
         {[
-          { label: 'Revenue', value: '₹' + Number(totalRevenue).toLocaleString('en-IN'), icon: DollarSign, color: '#6366f1', bg: 'rgba(99,102,241,0.1)' },
-          { label: 'Profit', value: '₹' + Number(totalProfit).toLocaleString('en-IN'), icon: TrendingUp, color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
+          { label: 'Revenue', value: money(totalRevenue), icon: DollarSign, color: '#6366f1', bg: 'rgba(99,102,241,0.1)' },
+          { label: 'Profit', value: money(totalProfit), icon: TrendingUp, color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
           { label: 'Margin', value: profitMargin + '%', icon: Package, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
-          { label: 'Avg Order', value: '₹' + Number(avgOrderValue).toLocaleString('en-IN'), icon: ShoppingCart, color: '#06b6d4', bg: 'rgba(6,182,212,0.1)' }
+          { label: 'Avg Order', value: money(avgOrderValue), icon: ShoppingCart, color: '#06b6d4', bg: 'rgba(6,182,212,0.1)' }
         ].map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="card no-hover" style={{ padding: '24px 20px', borderLeft: `4px solid ${color}` }}>
+          <div key={label} className="card" style={{ padding: '24px 20px', borderLeft: `4px solid ${color}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <div style={{ width: 36, height: 36, borderRadius: 10, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon size={18} color={color} />
               </div>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{label}</span>
             </div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'Space Grotesk' }}>{value}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>{value}</div>
           </div>
         ))}
       </div>
 
       <div className="grid-3" style={{ gap: 24, marginBottom: 32 }}>
-        <div className="card" style={{ gridColumn: 'span 2', padding: 24 }}>
+        <div className="card span-2" style={{ padding: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 700 }}>Growth Trend (Yearly)</h3>
+            <h3 style={{ fontSize: 16, fontWeight: 700 }}>Monthly Trend</h3>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Revenue vs Profit</span>
           </div>
           <ResponsiveContainer width="100%" height={300}>
@@ -194,8 +187,8 @@ export default function Reports() {
               <XAxis dataKey="month" stroke="#475569" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis hide />
               <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="revenue" fill="var(--primary)" radius={[4,4,0,0]} barSize={30} />
-              <Bar dataKey="profit" fill="#10b981" radius={[4,4,0,0]} barSize={30} />
+              <Bar dataKey="revenue" name="Revenue" fill="#6366f1" radius={[4,4,0,0]} barSize={30} />
+              <Bar dataKey="profit" name="Profit" fill="#10b981" radius={[4,4,0,0]} barSize={30} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -207,7 +200,7 @@ export default function Reports() {
               <Pie data={paymentData} cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={4} dataKey="value">
                 {paymentData.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}
               </Pie>
-              <Tooltip formatter={v => '₹' + Number(v).toLocaleString()} />
+              <Tooltip formatter={v => money(v)} contentStyle={{ background: '#1a2235', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
               <Legend verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 11, paddingTop: 10, opacity: 0.8 }} />
             </PieChart>
           </ResponsiveContainer>
@@ -216,28 +209,27 @@ export default function Reports() {
 
       <div className="grid-2" style={{ gap: 24, marginBottom: 32 }}>
         <div className="card" style={{ padding: 24 }}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 24 }}>Inventory Distribution</h3>
+          <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 24 }}>Units in Stock by Category</h3>
           <ResponsiveContainer width="100%" height={300}>
             <PieChart>
               <Pie data={categoryData} cx="50%" cy="50%" innerRadius={75} outerRadius={105} paddingAngle={2} dataKey="value" stroke="none">
                 {categoryData.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}
               </Pie>
-              <Tooltip contentStyle={{ background: '#1a2235', border: 'none', borderRadius: 8, color: '#fff' }} />
+              <Tooltip contentStyle={{ background: '#1a2235', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
               <Legend layout="horizontal" verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 10, paddingTop: 20 }} />
             </PieChart>
           </ResponsiveContainer>
         </div>
 
         <div className="card" style={{ padding: 24 }}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 24 }}>Payment Methods</h3>
-          <ResponsiveContainer width="100%" height={240}>
-            <PieChart>
-              <Pie data={paymentData} cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={4} dataKey="value">
-                {paymentData.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}
-              </Pie>
-              <Tooltip formatter={v => '₹' + Number(v).toLocaleString()} />
-              <Legend verticalAlign="bottom" align="center" wrapperStyle={{ fontSize: 11, paddingTop: 10, opacity: 0.8 }} />
-            </PieChart>
+          <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 24 }}>Revenue by Category</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={revenueData} layout="vertical" margin={{ left: 10, right: 20 }}>
+              <XAxis type="number" hide />
+              <YAxis type="category" dataKey="name" width={130} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+              <Bar dataKey="value" name="Revenue" fill="#06b6d4" radius={[0,4,4,0]} barSize={18} />
+            </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
@@ -269,7 +261,7 @@ export default function Reports() {
 
         const maxQty = topSellers[0]?.qty || 1;
 
-        const colStyle = { flex: 1, minWidth: 0 };
+        const colStyle = { minWidth: 0 };
 
         const rankColor = (i) => {
           if (i === 0) return '#f59e0b';
@@ -281,15 +273,15 @@ export default function Reports() {
         return (
           <div style={{ marginBottom: 32 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-              <h2 style={{ fontSize: 20, fontWeight: 800, fontFamily: 'Space Grotesk', color: 'var(--text-primary)' }}>
+              <h2 style={{ fontSize: 20, fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-primary)' }}>
                 Product Performance
               </h2>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                {selectedMonth === 'all' ? 'All Time' : MONTHS_FULL[selectedMonth]}
+                {selectedMonth === 'all' ? selectedYear : `${MONTHS_FULL[selectedMonth]} ${selectedYear}`}
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: 20 }}>
+            <div className="grid-3" style={{ gap: 20 }}>
               {/* ── TOP SELLERS ── */}
               <div style={{ ...colStyle, background: 'var(--bg-card)', borderRadius: 16, padding: 24, border: '1px solid rgba(99,102,241,0.2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>

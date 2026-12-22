@@ -36,9 +36,10 @@ function App() {
           position="top-center"
           toastOptions={{
             style: {
-              background: '#16213a',
-              color: '#ffffff',
-              borderRadius: 4,
+              background: '#262f54',
+              color: '#f1f3fd',
+              border: '1px solid #3b4675',
+              borderRadius: 12,
               maxWidth: 420
             }
           }}

@@ -13,20 +13,12 @@ export default function Login() {
   const [form, setForm] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false);
   const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
   const set = (field) => (e) => setForm(f => ({ ...f, [field]: e.target.value }));
 
   useEffect(() => { document.title = 'Sign in | BizAnalyzer'; }, []);
-
-  // The free server sleeps when idle, so explain a long first wait.
-  useEffect(() => {
-    if (!busy) { setSlow(false); return undefined; }
-    const timer = setTimeout(() => setSlow(true), 4000);
-    return () => clearTimeout(timer);
-  }, [busy]);
 
   const signIn = async ({ username, password }) => {
     if (busy) return;
@@ -58,7 +50,7 @@ export default function Login() {
       <div className="login-form">
         <div className="brand"><img src="/favicon.svg" alt="" />BizAnalyzer</div>
         <h1>Sign in</h1>
-        <p>Use the login your shop gave you.</p>
+        <p>Enter your username and password.</p>
         <form onSubmit={(e) => { e.preventDefault(); signIn(form); }}>
           <label>Username
             <input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={set('username')} />
@@ -73,9 +65,15 @@ export default function Login() {
           </label>
           {error && <p className="field-error" role="alert">{error}</p>}
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
-          {slow && <p className="hint" role="status">The server is waking up. The first sign-in can take about a minute.</p>}
         </form>
-        <button className="btn btn-outline" disabled={busy} onClick={() => signIn(DEMO)}>Try the demo shop</button>
+        <section className="demo" aria-label="Demo login">
+          <p>Just looking? Use the demo login.</p>
+          <dl>
+            <div><dt>Username</dt><dd>{DEMO.username}</dd></div>
+            <div><dt>Password</dt><dd>{DEMO.password}</dd></div>
+          </dl>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => signIn(DEMO)}>Sign in as staff</button>
+        </section>
       </div>
     </main>
   );

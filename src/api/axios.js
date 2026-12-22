@@ -16,9 +16,51 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const announce = (waking) =>
+  window.dispatchEvent(new CustomEvent('server-waking', { detail: waking }));
+
+const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+let waking = null;
+
+/**
+ * The free server sleeps when idle. While it starts, it refuses the browser's
+ * permission check, so every normal request fails at once. This asks with a
+ * plain request, which needs no such check, until the server answers.
+ */
+export function wakeServer() {
+  waking = waking || (async () => {
+    const giveUp = Date.now() + 150000;
+    const notice = setTimeout(() => announce(true), 2500);
+    try {
+      while (Date.now() < giveUp) {
+        try {
+          const response = await fetch(`${api.defaults.baseURL}/auth/health`, { cache: 'no-store' });
+          if (response.ok) return true;
+        } catch { /* still starting */ }
+        await pause(2500);
+      }
+      return false;
+    } finally {
+      clearTimeout(notice);
+      announce(false);
+      waking = null;
+    }
+  })();
+  return waking;
+}
+
+// Repeating these is safe. A sale is never sent twice.
+const canRepeat = (config) =>
+  config && !config.repeated && (config.method === 'get' || config.url === '/auth/login');
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const unreachable = !error.response || [502, 503, 504].includes(error.response.status);
+    if (unreachable && navigator.onLine && canRepeat(error.config) && await wakeServer()) {
+      return api({ ...error.config, repeated: true });
+    }
     const isLogin = error.config?.url?.startsWith('/auth/');
     if (!isLogin && error.response?.status === 401) {
       window.dispatchEvent(new Event('session-expired'));
@@ -29,9 +71,6 @@ api.interceptors.response.use(
 
 export const errorMessage = (error, fallback) =>
   error.response?.data?.message || error.response?.data?.error || fallback;
-
-// The free server sleeps when idle. Calling it early hides part of the wait.
-export const wakeServer = () => api.get('/auth/health').catch(() => {});
 
 // Loads every page of a paged endpoint.
 export async function fetchAll(path, params = {}) {

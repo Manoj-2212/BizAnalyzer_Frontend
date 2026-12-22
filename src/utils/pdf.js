@@ -13,11 +13,11 @@ const loadPdf = async () => {
   return { doc: new jsPDF(), autoTable };
 };
 
-const CLOTH = [140, 29, 47];
+const BRAND = [74, 60, 190];
 
 export async function downloadInvoice(sale) {
   const { doc, autoTable } = await loadPdf();
-  doc.setFillColor(...CLOTH);
+  doc.setFillColor(...BRAND);
   doc.rect(0, 0, 210, 34, 'F');
   doc.setTextColor(255);
   doc.setFontSize(20);
@@ -42,7 +42,7 @@ export async function downloadInvoice(sale) {
     body: (sale.items || []).map(i => [
       i.product?.name || 'Product', i.quantity, rs(i.unitPrice), rs(i.lineTotal)
     ]),
-    headStyles: { fillColor: CLOTH },
+    headStyles: { fillColor: BRAND },
     columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } }
   });
 
@@ -80,8 +80,8 @@ export async function downloadSalesReport(sales, subtitle) {
     ]),
     foot: [['', '', '', 'Total', rs(sales.reduce((sum, s) => sum + Number(s.totalAmount), 0))]],
     showFoot: 'lastPage',
-    headStyles: { fillColor: CLOTH },
-    footStyles: { fillColor: CLOTH, halign: 'right' },
+    headStyles: { fillColor: BRAND },
+    footStyles: { fillColor: BRAND, halign: 'right' },
     columnStyles: { 4: { halign: 'right' } }
   });
   doc.save(`BizAnalyzer_sales_${new Date().toISOString().slice(0, 10)}.pdf`);

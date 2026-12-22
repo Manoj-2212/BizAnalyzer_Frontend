@@ -27,6 +27,11 @@ export const PAYMENTS = {
 };
 export const paymentLabel = (method) => PAYMENTS[method] || method || 'Other';
 
+const PAYMENT_COLORS = {
+  CASH: 'var(--mint)', UPI: 'var(--lamp)', CARD: 'var(--violet)', BANK_TRANSFER: 'var(--sky)'
+};
+export const paymentColor = (method) => PAYMENT_COLORS[method] || 'var(--ink-3)';
+
 export const shortDate = (value) =>
   new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -35,7 +40,7 @@ export const STOCK_STATES = {
   critical: { label: 'Almost out', color: 'var(--bad)' },
   low: { label: 'Running low', color: 'var(--warn)' },
   healthy: { label: 'Enough', color: 'var(--good)' },
-  overstock: { label: 'Too much', color: 'var(--ink-3)' }
+  overstock: { label: 'Too much', color: 'var(--sky)' }
 };
 
 export const stockState = (product) => {

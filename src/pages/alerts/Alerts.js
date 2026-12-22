@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import api from 'api/axios';
 import toast from 'react-hot-toast';
-import { DEMO_ALERTS, isDemoMode } from 'data/demoData';
 
 const alertIcons = {
   LOW_STOCK: AlertTriangle,
@@ -51,7 +50,6 @@ export default function Alerts() {
   const [filter, setFilter] = useState('ALL');
   const [severityFilter, setSeverityFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const demoMode = isDemoMode();
 
   useEffect(() => {
     fetchAlerts();
@@ -59,7 +57,6 @@ export default function Alerts() {
 
   const fetchAlerts = async () => {
     setLoading(true);
-    if (isDemoMode()) { setAlerts(DEMO_ALERTS); setLoading(false); return; }
     try {
       const res = await api.get('/alerts');
       setAlerts(
@@ -74,10 +71,9 @@ export default function Alerts() {
   };
 
   const markRead = async (id) => {
-    if (demoMode) { setAlerts(prev=>prev.map(a=>a.id===id?{...a,isRead:true}:a)); return; }
     try {
       await api.put(`/alerts/${id}/read`);
-      setAlerts(alerts.map(a =>
+      setAlerts(prev => prev.map(a =>
         a.id === id
           ? { ...a, isRead: true } : a
       ));
@@ -87,7 +83,6 @@ export default function Alerts() {
   };
 
   const markAllRead = async () => {
-    if (demoMode) { setAlerts(prev=>prev.map(a=>({...a,isRead:true}))); return; }
     try {
       await api.put('/alerts/mark-all-read');
       setAlerts(alerts.map(a => ({
@@ -102,11 +97,10 @@ export default function Alerts() {
   };
 
   const deleteAlert = async (id) => {
-    if (demoMode) { setAlerts(prev=>prev.filter(a=>a.id!==id)); return; }
     try {
       await api.delete(`/alerts/${id}`);
       setAlerts(
-        alerts.filter(a => a.id !== id)
+        prev => prev.filter(a => a.id !== id)
       );
       toast.success('Alert deleted!');
     } catch {
@@ -129,15 +123,8 @@ export default function Alerts() {
   return (
     <div className="fade-in">
 
-      {demoMode && <div className="demo-notice">Demo alert feed · generated from sample inventory levels. Demo actions are isolated from your live database.</div>}
-      <div className="alert-extra-filters"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search alert title, description or type..."/><select value={severityFilter} onChange={e=>setSeverityFilter(e.target.value)}><option value="ALL">All severity</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></div>
       {/* Header */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 24
-      }}>
+      <div className="page-top">
         <div className="page-header"
           style={{ marginBottom: 0 }}>
           <h1>Smart Alerts</h1>
@@ -164,7 +151,7 @@ export default function Alerts() {
       {/* Stats */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4,1fr)',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
         gap: 12,
         marginBottom: 20
       }}>
@@ -200,7 +187,7 @@ export default function Alerts() {
               fontSize: 24,
               fontWeight: 800,
               color,
-              fontFamily: 'Space Grotesk'
+              fontFamily: 'var(--font-heading)'
             }}>
               {value}
             </div>
@@ -214,6 +201,8 @@ export default function Alerts() {
           </div>
         ))}
       </div>
+
+      <div className="alert-extra-filters"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search alert title, description or type..."/><select value={severityFilter} onChange={e=>setSeverityFilter(e.target.value)}><option value="ALL">All severity</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></div>
 
       {/* Filter Tabs */}
       <div style={{
@@ -231,7 +220,7 @@ export default function Alerts() {
           },
           {
             key: 'DEAD_STOCK',
-            label: 'Dead Stock'
+            label: 'Out of Stock'
           },
           {
             key: 'PROFIT_DROP',
@@ -284,7 +273,7 @@ export default function Alerts() {
               style={{ margin: '0 auto 12px' }}
             />
             <h3>No alerts found</h3>
-            <p>Everything looks good! 🎉</p>
+            <p>{alerts.length ? 'Try a different filter.' : 'Everything looks good! 🎉'}</p>
           </div>
         </div>
       ) : (
@@ -425,6 +414,7 @@ export default function Alerts() {
                     </button>
                   )}
                   <button
+                    aria-label="Delete alert"
                     onClick={() =>
                       deleteAlert(alert.id)}
                     style={{

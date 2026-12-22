@@ -19,7 +19,7 @@ export default function Chat() {
     {
       id: 1,
       role: 'assistant',
-      content: `👋 Hello! I am your AI Business Assistant powered by Llama 3!
+      content: `👋 Hello! I am your AI Business Assistant.
 
 I can help you with:
 - 📊 Business strategies and tips
@@ -86,7 +86,6 @@ What would you like to know today?`,
         time: new Date()
       }]);
     } catch (err) {
-      console.error('Business Assistant Error:', err);
       const detail = err.response?.data?.error || err.message || 'Please try again.';
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
@@ -496,6 +495,7 @@ What would you like to know today?`,
           background: 'var(--bg-secondary)'
         }}>
           <input
+            aria-label="Message"
             placeholder="Ask me anything about your business..."
             value={input}
             onChange={e =>
@@ -512,6 +512,7 @@ What would you like to know today?`,
           />
           <button
             onClick={() => sendMessage()}
+            aria-label="Send message"
             disabled={
               loading || !input.trim()
             }

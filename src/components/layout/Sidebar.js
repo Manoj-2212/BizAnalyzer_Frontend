@@ -55,8 +55,7 @@ export default function Sidebar({ isOpen, onToggle }) {
   const { user } = useAuth();
 
   return (
-    <aside style={{
-      width: isOpen ? 260 : 70,
+    <aside className="sidebar" style={{
       minHeight: '100vh',
       background: 'var(--bg-secondary)',
       borderRight: '1px solid var(--border)',
@@ -64,7 +63,6 @@ export default function Sidebar({ isOpen, onToggle }) {
       top: 0,
       left: 0,
       zIndex: 200,
-      transition: 'width 0.3s ease',
       overflow: 'hidden',
       display: 'flex',
       flexDirection: 'column'
@@ -103,7 +101,7 @@ export default function Sidebar({ isOpen, onToggle }) {
                 fontWeight: 800,
                 fontSize: 15,
                 color: 'var(--text-primary)',
-                fontFamily: 'Space Grotesk'
+                fontFamily: 'var(--font-heading)'
               }}>
                 BizAnalyzer
               </div>
@@ -118,7 +116,7 @@ export default function Sidebar({ isOpen, onToggle }) {
           )}
         </div>
         {isOpen && (
-          <button onClick={onToggle} style={{
+          <button onClick={onToggle} aria-label="Collapse menu" style={{
             background: 'none',
             border: 'none',
             color: 'var(--text-muted)',

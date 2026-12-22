@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Search, Plus, RefreshCw, Edit, Trash2, X } from 'lucide-react';
-import api from 'api/axios';
+import api, { fetchAll } from 'api/axios';
+import { useAuth } from 'context/AuthContext';
+import { isLowStock, money, STOCK_STATES, stockState, unitsByProduct } from 'utils/business';
 import toast from 'react-hot-toast';
 import { TableSkeleton } from '../../components/common/Skeleton';
-import { DEMO_PRODUCTS, DEMO_CATEGORIES, DEMO_SALES, isDemoMode } from 'data/demoData';
 
 export default function Inventory() {
   const [allProducts, setAllProducts] = useState([]); // Full set from backend
@@ -16,7 +17,8 @@ export default function Inventory() {
   const [stockFilter, setStockFilter] = useState('');
   const [priceFilter, setPriceFilter] = useState('');
   const [sortBy, setSortBy] = useState('id-desc');
-  const demoMode = isDemoMode();
+  const { isAdmin } = useAuth();
+  const [salesByProduct, setSalesByProduct] = useState({});
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [addingCategory, setAddingCategory] = useState(false);
@@ -51,23 +53,16 @@ export default function Inventory() {
 
   const fetchInitialData = async () => {
     setLoading(true);
-    if (isDemoMode()) {
-      setAllProducts(DEMO_PRODUCTS);
-      setCategories(Object.keys(DEMO_CATEGORIES));
-      setLoading(false);
-      return;
-    }
     try {
-      // Fetch a large set to handle filtering on frontend
-      const res = await api.get('/products?size=1000&sortBy=id&sortDir=desc');
-      if (res.data && res.data.content) {
-        setAllProducts(res.data.content);
-      }
-      
-      const catRes = await api.get('/products/categories');
-      setCategories(Array.isArray(catRes.data) ? catRes.data : []);
-    } catch (err) {
-      console.error('Fetch inventory error:', err);
+      const [productRows, categoryRes, salesRows] = await Promise.all([
+        fetchAll('/products'),
+        api.get('/products/categories'),
+        fetchAll('/sales')
+      ]);
+      setAllProducts(productRows);
+      setCategories(Array.isArray(categoryRes.data) ? categoryRes.data.filter(Boolean).sort() : []);
+      setSalesByProduct(unitsByProduct(salesRows));
+    } catch {
       toast.error('Failed to load inventory');
     } finally {
       setLoading(false);
@@ -79,10 +74,7 @@ export default function Inventory() {
   };
 
   // 1. FILTER Logic (Frontend)
-  const salesByProduct = (demoMode ? DEMO_SALES : []).reduce((acc, sale) => {
-    (sale.items || []).forEach(item => { acc[item.productId] = (acc[item.productId] || 0) + Number(item.quantity || 0); });
-    return acc;
-  }, {});
+  const filterSubcategories = [...new Set(allProducts.filter(p => !categoryFilter || p.category === categoryFilter).map(p => p.subcategory).filter(Boolean))].sort();
   const subcategories = [...new Set(allProducts.filter(p => !formData.category || p.category === formData.category).map(p => p.subcategory).filter(Boolean))].sort();
   const brands = [...new Set(allProducts.map(p => p.brand).filter(Boolean))].sort();
   const suppliers = [...new Set(allProducts.map(p => p.supplier).filter(Boolean))].sort();
@@ -94,17 +86,15 @@ export default function Inventory() {
     const matchCategory = categoryFilter ? p.category === categoryFilter : true;
     const matchSub = subcategoryFilter ? p.subcategory === subcategoryFilter : true;
     const matchBrand = brandFilter ? p.brand === brandFilter : true;
-    const matchStock = stockFilter === 'critical' ? Number(p.stockQuantity) > 0 && Number(p.stockQuantity) <= Math.max(2, Math.floor(Number(p.lowStockThreshold || 10) * 0.25)) : stockFilter === 'low' ? Number(p.stockQuantity) <= Number(p.lowStockThreshold || 10) && Number(p.stockQuantity) > Math.max(2, Math.floor(Number(p.lowStockThreshold || 10) * 0.25)) : stockFilter === 'out' ? Number(p.stockQuantity) === 0 : stockFilter === 'healthy' ? Number(p.stockQuantity) > Number(p.lowStockThreshold || 10) && Number(p.stockQuantity) <= Number(p.lowStockThreshold || 10) * 5 : stockFilter === 'overstock' ? Number(p.stockQuantity) > Number(p.lowStockThreshold || 10) * 5 : true;
+    const matchStock = stockFilter ? stockState(p) === stockFilter : true;
     const matchPrice = priceFilter === 'under500' ? Number(p.sellingPrice) < 500 : priceFilter === '500-5000' ? Number(p.sellingPrice) >= 500 && Number(p.sellingPrice) <= 5000 : priceFilter === 'over5000' ? Number(p.sellingPrice) > 5000 : true;
     return matchSearch && matchCategory && matchSub && matchBrand && matchStock && matchPrice;
   });
 
-  // Sorting is computed from the same sales dataset in demo mode.
   const sorted = [...filtered].sort((a, b) => {
     const [field, dir] = sortBy.split('-');
-    const values = { sales: salesByProduct };
-    const valA = field === 'sales' ? (values.sales[a.id] || 0) : field === 'name' ? String(a.name || '').toLowerCase() : Number(a[field] || 0);
-    const valB = field === 'sales' ? (values.sales[b.id] || 0) : field === 'name' ? String(b.name || '').toLowerCase() : Number(b[field] || 0);
+    const valA = field === 'sales' ? (salesByProduct[a.id] || 0) : field === 'name' ? String(a.name || '').toLowerCase() : Number(a[field] || 0);
+    const valB = field === 'sales' ? (salesByProduct[b.id] || 0) : field === 'name' ? String(b.name || '').toLowerCase() : Number(b[field] || 0);
     if (valA < valB) return dir === 'asc' ? -1 : 1;
     if (valA > valB) return dir === 'asc' ? 1 : -1;
     return 0;
@@ -114,7 +104,7 @@ export default function Inventory() {
   const totalPages = Math.ceil(sorted.length / pageSize);
   const paginatedProducts = sorted.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
-  const lowStockCount = allProducts.filter(p => p.stockQuantity <= p.lowStockThreshold).length;
+  const lowStockCount = allProducts.filter(isLowStock).length;
   const totalStockValue = allProducts.reduce((acc, p) => acc + (p.costPrice * p.stockQuantity), 0);
 
   const handleSubmit = async (e) => {
@@ -172,7 +162,7 @@ export default function Inventory() {
       costPrice: product.costPrice || '',
       sellingPrice: product.sellingPrice || '',
       stockQuantity: product.stockQuantity || 0,
-      lowStockThreshold: product.lowStockThreshold || 10,
+      lowStockThreshold: product.lowStockThreshold ?? 10,
       unit: product.unit || 'pcs',
       description: product.description || ''
     });
@@ -181,22 +171,21 @@ export default function Inventory() {
 
   return (
     <div className="fade-in">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 24 }}>
+      <div className="page-top">
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'Space Grotesk' }}>Inventory Control</h1>
+          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>Inventory Control</h1>
           <p style={{ color: 'var(--text-muted)' }}>Real-time warehouse and stock management</p>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <button onClick={reloadData} className="btn btn-outline" style={{ padding: 10 }}>
+          <button onClick={reloadData} aria-label="Refresh inventory" className="btn btn-outline" style={{ padding: 10 }}>
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
           </button>
-          {!demoMode && <button className="btn btn-primary" style={{ gap: 8 }} onClick={() => { resetForm(); setShowModal(true); }}>
+          <button className="btn btn-primary" style={{ gap: 8 }} onClick={() => { resetForm(); setShowModal(true); }}>
             <Plus size={18} /> Add New Item
-          </button>}
+          </button>
         </div>
       </div>
 
-      {demoMode && <div className="demo-notice">Demo catalog · 120 sample products across 5 departments. Demo records are isolated and cannot modify your database.</div>}
       <div className="grid-4" style={{ marginBottom: 24 }}>
         <div className="card">
           <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Unique Items</div>
@@ -212,12 +201,12 @@ export default function Inventory() {
         </div>
         <div className="card">
           <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Total Inventory Value</div>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>₹{totalStockValue.toLocaleString()}</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{money(totalStockValue)}</div>
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 24, padding: '16px 20px', display: 'flex', gap: 16 }}>
-        <div style={{ position: 'relative', flex: 1 }}>
+      <div className="card filter-bar">
+        <div className="filter-search">
           <Search size={18} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input 
             className="form-control" style={{ paddingLeft: 40, width: '100%' }} placeholder="Search product name or SKU..."
@@ -227,14 +216,14 @@ export default function Inventory() {
         
         <select 
           className="form-control" style={{ width: 180 }}
-          value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setCurrentPage(0); }}
+          value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setSubcategoryFilter(''); setCurrentPage(0); }}
         >
           <option value="">All Categories</option>
           {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
         </select>
 
         <select className="form-control" style={{ width: 180 }} value={subcategoryFilter} onChange={e => { setSubcategoryFilter(e.target.value); setCurrentPage(0); }}>
-          <option value="">All Subcategories</option>{subcategories.map(x => <option key={x} value={x}>{x}</option>)}
+          <option value="">All Subcategories</option>{filterSubcategories.map(x => <option key={x} value={x}>{x}</option>)}
         </select>
         <select className="form-control" style={{ width: 150 }} value={brandFilter} onChange={e => { setBrandFilter(e.target.value); setCurrentPage(0); }}>
           <option value="">All Brands</option>{[...new Set(allProducts.map(p=>p.brand).filter(Boolean))].sort().map(x=><option key={x} value={x}>{x}</option>)}
@@ -280,16 +269,16 @@ export default function Inventory() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                          <div style={{ 
                            width: 8, height: 8, borderRadius: '50%', 
-                           background: Number(p.stockQuantity) === 0 ? '#ef4444' : Number(p.stockQuantity) <= Math.max(2, Math.floor(Number(p.lowStockThreshold || 10)*0.25)) ? '#fb7185' : Number(p.stockQuantity) <= Number(p.lowStockThreshold || 10) ? '#f59e0b' : Number(p.stockQuantity) > Number(p.lowStockThreshold || 10)*5 ? '#8b7cff' : '#10b981' 
+                           background: STOCK_STATES[stockState(p)].color
                          }} />
-                         <span style={{ fontWeight: 700, color: p.stockQuantity <= p.lowStockThreshold ? 'var(--danger)' : 'inherit' }}>
-                           {p.stockQuantity} {p.unit} · {Number(p.stockQuantity) === 0 ? 'Out of stock' : Number(p.stockQuantity) <= Math.max(2, Math.floor(Number(p.lowStockThreshold || 10)*0.25)) ? 'Critical' : Number(p.stockQuantity) <= Number(p.lowStockThreshold || 10) ? 'Low' : Number(p.stockQuantity) > Number(p.lowStockThreshold || 10)*5 ? 'Overstock' : 'Healthy'}
+                         <span style={{ fontWeight: 700, color: isLowStock(p) ? 'var(--danger)' : 'inherit' }}>
+                           {p.stockQuantity} {p.unit} · {STOCK_STATES[stockState(p)].label}
                          </span>
                       </div>
                     </td>
                     <td style={{ textAlign: 'right', paddingRight: 24 }}>
-                      <button className="btn btn-outline" style={{ padding: 8, marginRight: 8 }} onClick={() => demoMode ? toast('Switch to Live Data to edit real inventory.') : openEditModal(p)}><Edit size={14} /></button>
-                      <button className="btn btn-outline" style={{ padding: 8, color: 'var(--danger)' }} onClick={() => demoMode ? toast('Demo records are read-only.') : handleDelete(p.id)}><Trash2 size={14} /></button>
+                      <button className="btn btn-outline" style={{ padding: 8, marginRight: 8 }} aria-label={`Edit ${p.name}`} onClick={() => openEditModal(p)}><Edit size={14} /></button>
+                      {isAdmin && <button className="btn btn-outline" style={{ padding: 8, color: 'var(--danger)' }} aria-label={`Delete ${p.name}`} onClick={() => handleDelete(p.id)}><Trash2 size={14} /></button>}
                     </td>
                   </tr>
                 ))
@@ -323,12 +312,12 @@ export default function Inventory() {
           background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 1000, backdropFilter: 'blur(10px)'
         }}>
-          <div className="card scale-in" style={{ width: '90%', maxWidth: 640, padding: 32, position: 'relative' }}>
-            <button onClick={() => setShowModal(false)} style={{ position: 'absolute', right: 24, top: 24, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={24} /></button>
+          <div className="card fade-in" style={{ width: '90%', maxWidth: 640, maxHeight: '92vh', overflowY: 'auto', padding: 32, position: 'relative' }}>
+            <button onClick={() => setShowModal(false)} aria-label="Close" style={{ position: 'absolute', right: 24, top: 24, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={24} /></button>
             <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 28 }}>{editingProduct ? 'Edit Product' : 'Add New Item'}</h2>
             
             <form onSubmit={handleSubmit} className="grid-2" style={{ gap: 20 }}>
-              <div style={{ gridColumn: 'span 2' }}>
+              <div style={{ gridColumn: '1 / -1' }}>
                 <label className="form-label">Product Name</label>
                 <input className="form-control" required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
               </div>
@@ -358,21 +347,21 @@ export default function Inventory() {
               </div>
               <div>
                 <label className="form-label">Cost Price (₹)</label>
-                <input type="number" step="0.01" className="form-control" required value={formData.costPrice} onChange={e => setFormData({...formData, costPrice: e.target.value})} />
+                <input type="number" min="0" step="0.01" className="form-control" required value={formData.costPrice} onChange={e => setFormData({...formData, costPrice: e.target.value})} />
               </div>
               <div>
                 <label className="form-label">Selling Price (₹)</label>
-                <input type="number" step="0.01" className="form-control" required value={formData.sellingPrice} onChange={e => setFormData({...formData, sellingPrice: e.target.value})} />
+                <input type="number" min="0" step="0.01" className="form-control" required value={formData.sellingPrice} onChange={e => setFormData({...formData, sellingPrice: e.target.value})} />
               </div>
               <div>
                 <label className="form-label">Available Stock</label>
-                <input type="number" className="form-control" required value={formData.stockQuantity} onChange={e => setFormData({...formData, stockQuantity: e.target.value})} />
+                <input type="number" min="0" className="form-control" required value={formData.stockQuantity} onChange={e => setFormData({...formData, stockQuantity: e.target.value})} />
               </div>
               <div>
                 <label className="form-label">Low Stock Threshold</label>
-                <input type="number" className="form-control" required value={formData.lowStockThreshold} onChange={e => setFormData({...formData, lowStockThreshold: e.target.value})} />
+                <input type="number" min="0" className="form-control" required value={formData.lowStockThreshold} onChange={e => setFormData({...formData, lowStockThreshold: e.target.value})} />
               </div>
-              <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
                 <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" style={{ padding: '12px 32px' }}>{editingProduct ? 'Update Product' : 'Register Product'}</button>
               </div>

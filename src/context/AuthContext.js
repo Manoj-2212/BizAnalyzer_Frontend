@@ -1,51 +1,43 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
-  useState,
-  useEffect
+  useEffect,
+  useState
 } from 'react';
+import { SESSION_KEYS } from 'api/axios';
 
 const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+const readSession = () => {
+  const [token, username, role] = SESSION_KEYS.map(k => localStorage.getItem(k));
+  return token && username ? { token, username, role } : null;
+};
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const username = localStorage.getItem('username');
-    const role = localStorage.getItem('role');
-    if (token && username) {
-      setUser({ token, username, role });
-    }
-    setLoading(false);
-  }, []);
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(readSession);
 
   const login = (data) => {
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('username', data.username);
-    localStorage.setItem('role', data.role);
-    setUser({
-      token: data.token,
-      username: data.username,
-      role: data.role
-    });
+    SESSION_KEYS.forEach(k => localStorage.setItem(k, data[k]));
+    setUser(readSession());
   };
 
-  const logout = () => {
-    localStorage.clear();
+  const logout = useCallback(() => {
+    SESSION_KEYS.forEach(k => localStorage.removeItem(k));
     setUser(null);
-  };
+  }, []);
 
-  const isAdmin = () => user?.role === 'ADMIN';
+  useEffect(() => {
+    window.addEventListener('session-expired', logout);
+    return () => window.removeEventListener('session-expired', logout);
+  }, [logout]);
 
   return (
     <AuthContext.Provider value={{
       user,
       login,
       logout,
-      loading,
-      isAdmin
+      isAdmin: user?.role === 'ADMIN'
     }}>
       {children}
     </AuthContext.Provider>

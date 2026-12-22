@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   TrendingUp,
@@ -21,6 +21,18 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const [slow, setSlow] = useState(false);
+
+  // The free backend sleeps when idle, so explain a long first wait.
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -32,18 +44,13 @@ export default function Login() {
     setLoading(true);
 
     try {
-      console.log('Sending login request to backend...');
-
       const res = await api.post('/auth/login', {
         username: form.username.trim(),
         password: form.password
       });
 
-      console.log('Login response status:', res.status);
-
       if (!res.data || !res.data.token) {
-        console.error('Unexpected login response:', res.data);
-        toast.error('Backend returned an invalid login response.');
+        toast.error('Something went wrong. Please try again.');
         return;
       }
 
@@ -53,10 +60,6 @@ export default function Login() {
       navigate('/dashboard');
 
     } catch (err) {
-      console.error('LOGIN ERROR:', err);
-      console.error('SERVER RESPONSE:', err.response?.data);
-      console.error('HTTP STATUS:', err.response?.status);
-
       const status = err.response?.status;
       const serverMessage =
         err.response?.data?.message ||
@@ -65,7 +68,7 @@ export default function Login() {
 
       if (!err.response) {
         toast.error(
-          'Cannot connect to backend. Check the server connection.'
+          'The server did not respond. Please try again in a minute.'
         );
       } else if (status === 401 || status === 403) {
         toast.error(serverMessage || 'Invalid username or password.');
@@ -81,14 +84,9 @@ export default function Login() {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      background: 'var(--bg-primary)',
-      display: 'flex',
-      overflow: 'hidden'
-    }}>
+    <div className="login-page">
 
-      <div style={{
+      <div className="login-intro" style={{
         flex: 1,
         background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)',
         display: 'flex',
@@ -145,7 +143,7 @@ export default function Login() {
             fontSize: 42,
             fontWeight: 800,
             color: 'white',
-            fontFamily: 'Space Grotesk',
+            fontFamily: 'var(--font-heading)',
             lineHeight: 1.1,
             marginBottom: 16
           }}>
@@ -217,12 +215,10 @@ export default function Login() {
         </div>
       </div>
 
-      <div style={{
-        width: 480,
+      <div className="login-panel" style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 48,
         background: 'var(--bg-secondary)'
       }}>
         <div style={{
@@ -235,10 +231,10 @@ export default function Login() {
               fontSize: 28,
               fontWeight: 800,
               color: 'var(--text-primary)',
-              fontFamily: 'Space Grotesk',
+              fontFamily: 'var(--font-heading)',
               marginBottom: 8
             }}>
-              Welcome back ðŸ‘‹
+              Welcome back <span role="img" aria-label="waving hand">{'\u{1F44B}'}</span>
             </h2>
 
             <p style={{
@@ -252,10 +248,12 @@ export default function Login() {
           <form onSubmit={handleSubmit}>
 
             <div className="input-group">
-              <label>Username</label>
+              <label htmlFor="username">Username</label>
 
               <input
+                id="username"
                 type="text"
+                autoComplete="username"
                 placeholder="Enter your username"
                 value={form.username}
                 onChange={e => setForm({
@@ -267,10 +265,12 @@ export default function Login() {
             </div>
 
             <div className="input-group">
-              <label>Password</label>
+              <label htmlFor="password">Password</label>
 
               <div style={{ position: 'relative' }}>
                 <input
+                  id="password"
+                  autoComplete="current-password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Enter your password"
                   value={form.password}
@@ -284,6 +284,7 @@ export default function Login() {
 
                 <button
                   type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() =>
                     setShowPassword(!showPassword)
                   }
@@ -333,6 +334,12 @@ export default function Login() {
               }
             </button>
 
+            {slow && (
+              <p role="status" className="login-hint">
+                Waking up the server. The first sign-in can take about a minute.
+              </p>
+            )}
+
           </form>
 
           <div style={{
@@ -349,21 +356,14 @@ export default function Login() {
               marginBottom: 8,
               fontWeight: 600
             }}>
-              Default Credentials:
+              Demo login
             </p>
 
             <p style={{
               fontSize: 12,
               color: '#818cf8'
             }}>
-              Admin: admin / admin123
-            </p>
-
-            <p style={{
-              fontSize: 12,
-              color: '#818cf8'
-            }}>
-              Staff: staff / staff123
+              Username: staff · Password: staff123
             </p>
 
           </div>

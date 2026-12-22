@@ -30,18 +30,16 @@ import {
   YAxis
 } from 'recharts';
 
-import api from 'api/axios';
+import { fetchAll } from 'api/axios';
 import toast from 'react-hot-toast';
 import {
-  DEMO_PRODUCTS,
-  DEMO_SALES,
-  isDemoMode
-} from 'data/demoData';
-
-const money = n =>
-  `₹${Number(n || 0).toLocaleString('en-IN', {
-    maximumFractionDigits: 0
-  })}`;
+  inPeriod,
+  isLowStock,
+  money,
+  revenueByCategory,
+  salesYears,
+  sumBy
+} from 'utils/business';
 
 const months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -64,49 +62,24 @@ const PanelTitle = ({ title, subtitle, action }) => (
 );
 
 export default function Dashboard() {
-  const [demo] = useState(isDemoMode());
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [year, setYear] = useState('2026');
+  const [year, setYear] = useState(() => String(new Date().getFullYear()));
   const [month, setMonth] = useState('all');
 
   const load = async () => {
     setLoading(true);
 
-    if (demo) {
-      setSales(DEMO_SALES);
-      setProducts(DEMO_PRODUCTS);
-      setLoading(false);
-      return;
-    }
-
     try {
       const [s, p] = await Promise.all([
-        api.get('/sales?size=2000'),
-        api.get('/products?size=2000')
+        fetchAll('/sales'),
+        fetchAll('/products')
       ]);
-
-      setSales(
-        Array.isArray(s.data?.content)
-          ? s.data.content
-          : Array.isArray(s.data)
-            ? s.data
-            : []
-      );
-
-      setProducts(
-        Array.isArray(p.data?.content)
-          ? p.data.content
-          : Array.isArray(p.data)
-            ? p.data
-            : []
-      );
-    } catch (e) {
-      console.error(e);
-      toast.error('Could not load live business data.');
-      setSales([]);
-      setProducts([]);
+      setSales(s.sort((a, b) => new Date(b.saleDate) - new Date(a.saleDate)));
+      setProducts(p);
+    } catch {
+      toast.error('Could not load business data.');
     } finally {
       setLoading(false);
     }
@@ -114,44 +87,45 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo]);
+  }, []);
+
+  const years = useMemo(() => salesYears(sales), [sales]);
+
+  const lastYear = Number(year) - 1;
 
   const yearSales = useMemo(
-    () =>
-      sales.filter(
-        s => new Date(s.saleDate).getFullYear() === Number(year)
-      ),
+    () => sales.filter(s => inPeriod(s, year)),
     [sales, year]
   );
 
   const filtered = useMemo(
-    () =>
-      yearSales.filter(
-        s =>
-          month === 'all' ||
-          new Date(s.saleDate).getMonth() === Number(month)
-      ),
-    [yearSales, month]
+    () => yearSales.filter(s => inPeriod(s, year, month)),
+    [yearSales, year, month]
   );
 
-  const previous = useMemo(
-    () =>
-      sales.filter(
-        s => new Date(s.saleDate).getFullYear() === Number(year) - 1
-      ),
-    [sales, year]
+  const revenue = sumBy(filtered, 'totalAmount');
+  const profit = sumBy(filtered, 'profit');
+
+  const percentChange = (now, before) =>
+    before ? ((now - before) / before) * 100 : null;
+
+  const formatChange = (change) =>
+    change === null
+      ? `No ${lastYear} data`
+      : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% vs ${lastYear}`;
+
+  // Compare like with like: a month against the same month last year.
+  const revenueChange = percentChange(
+    revenue,
+    sumBy(sales.filter(s => inPeriod(s, lastYear, month)), 'totalAmount')
   );
 
-  const revenue = filtered.reduce(
-    (a, s) => a + Number(s.totalAmount || 0),
-    0
+  const yearRevenue = sumBy(yearSales, 'totalAmount');
+  const prevRevenue = sumBy(
+    sales.filter(s => inPeriod(s, lastYear)),
+    'totalAmount'
   );
-
-  const profit = filtered.reduce(
-    (a, s) => a + Number(s.profit || 0),
-    0
-  );
+  const growth = percentChange(yearRevenue, prevRevenue);
 
   const units = filtered.reduce(
     (a, s) =>
@@ -163,11 +137,7 @@ export default function Dashboard() {
     0
   );
 
-  const lowStock = products.filter(
-    p =>
-      Number(p.stockQuantity) <=
-      Number(p.lowStockThreshold || 10)
-  ).length;
+  const lowStock = products.filter(isLowStock).length;
 
   const inventoryValue = products.reduce(
     (a, p) =>
@@ -181,15 +151,6 @@ export default function Dashboard() {
     ? revenue / filtered.length
     : 0;
 
-  const prevRevenue = previous.reduce(
-    (a, s) => a + Number(s.totalAmount || 0),
-    0
-  );
-
-  const growth = prevRevenue
-    ? ((revenue - prevRevenue) / prevRevenue) * 100
-    : 0;
-
   const monthly = months.map((name, i) => {
     const rows = yearSales.filter(
       s => new Date(s.saleDate).getMonth() === i
@@ -197,55 +158,19 @@ export default function Dashboard() {
 
     return {
       name,
-      revenue: Math.round(
-        rows.reduce(
-          (a, s) => a + Number(s.totalAmount || 0),
-          0
-        )
-      ),
-      profit: Math.round(
-        rows.reduce(
-          (a, s) => a + Number(s.profit || 0),
-          0
-        )
-      ),
-      orders: rows.length
+      revenue: Math.round(sumBy(rows, 'totalAmount')),
+      profit: Math.round(sumBy(rows, 'profit'))
     };
   });
 
-  const categoryMap = {};
-
-  filtered.forEach(s =>
-    (s.items || []).forEach(it => {
-      const name =
-        it.product?.category ||
-        products.find(p => p.id === it.productId)?.category ||
-        'Other';
-
-      categoryMap[name] =
-        (categoryMap[name] || 0) +
-        Number(
-          it.total ||
-          Number(it.price || 0) * Number(it.quantity || 0)
-        );
-    })
-  );
-
-  const categoryData = Object.entries(categoryMap)
-    .map(([name, value]) => ({
-      name,
-      value: Math.round(value)
-    }))
-    .sort((a, b) => b.value - a.value);
+  const categoryData = revenueByCategory(filtered);
 
   const productMap = {};
 
   filtered.forEach(s =>
     (s.items || []).forEach(it => {
       const name =
-        it.product?.name ||
-        products.find(p => p.id === it.productId)?.name ||
-        'Product';
+        it.product?.name || 'Product';
 
       productMap[name] =
         (productMap[name] || 0) + Number(it.quantity || 0);
@@ -268,8 +193,8 @@ export default function Dashboard() {
       value: money(revenue),
       icon: CircleDollarSign,
       color: '#8b7cff',
-      note: `${growth >= 0 ? '+' : ''}${growth.toFixed(1)}% vs ${Number(year) - 1}`,
-      up: growth >= 0
+      note: formatChange(revenueChange),
+      up: (revenueChange ?? 0) >= 0
     },
     {
       label: 'Net profit',
@@ -317,16 +242,16 @@ export default function Dashboard() {
       icon: AlertTriangle,
       color: '#f0788b',
       note: 'Needs replenishment review',
-      up: false
+      up: lowStock === 0
     },
     {
-      label: 'Active customers',
+      label: 'Customers',
       value: new Set(
         filtered.map(s => s.customerName).filter(Boolean)
       ).size.toLocaleString('en-IN'),
       icon: Users,
       color: '#82c66b',
-      note: 'Customers in selected period',
+      note: 'In selected period',
       up: true
     }
   ];
@@ -355,7 +280,7 @@ export default function Dashboard() {
     const a = document.createElement('a');
 
     a.href = URL.createObjectURL(
-      new Blob([csv], { type: 'text/csv' })
+      new Blob(['\ufeff', csv], { type: 'text/csv' })
     );
 
     a.download = `BizAnalyzer_${year}_sales.csv`;
@@ -384,11 +309,6 @@ export default function Dashboard() {
         </div>
 
         <div className="hero-actions">
-          <div className="data-context">
-            <span className={`status-dot ${demo ? 'demo' : 'live'}`}></span>
-            {demo ? 'Illustrative preview data' : 'Live business database'}
-          </div>
-
           <button className="btn btn-outline" onClick={load}>
             <RefreshCw size={16} /> Refresh
           </button>
@@ -401,25 +321,24 @@ export default function Dashboard() {
 
       <div className="analytics-toolbar">
         <div className="data-context">
-          <span className={`status-dot ${demo ? 'demo' : 'live'}`}></span>
-          {demo
-            ? 'Illustrative demo workspace · isolated from your database'
-            : 'Live business records · synchronized with your database'}
+          <span className="status-dot live"></span>
+          Live business data
         </div>
 
         <div className="filter-row">
           <select
+            aria-label="Year"
             value={year}
             onChange={e => {
               setYear(e.target.value);
               setMonth('all');
             }}
           >
-            <option value="2025">2025</option>
-            <option value="2026">2026</option>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
 
           <select
+            aria-label="Month"
             value={month}
             onChange={e => setMonth(e.target.value)}
           >
@@ -657,19 +576,14 @@ export default function Dashboard() {
 
               <div className="compare-highlight">
                 <div>
-                  <span>{Number(year) - 1}</span>
+                  <span>{lastYear}</span>
                   <strong>{money(prevRevenue)}</strong>
                 </div>
 
                 <div>
                   <span>{year}</span>
                   <strong>
-                    {money(
-                      yearSales.reduce(
-                        (a, s) => a + Number(s.totalAmount || 0),
-                        0
-                      )
-                    )}
+                    {money(yearRevenue)}
                   </strong>
                 </div>
               </div>
@@ -677,27 +591,24 @@ export default function Dashboard() {
               <div className="compare-bar">
                 <span
                   style={{
-                    width: `${Math.min(
-                      100,
-                      prevRevenue
-                        ? prevRevenue / Math.max(prevRevenue, revenue) * 100
-                        : 0
-                    )}%`
+                    width: `${yearRevenue || prevRevenue
+                      ? (yearRevenue / Math.max(yearRevenue, prevRevenue)) * 100
+                      : 0}%`
                   }}
                 />
               </div>
 
-              <div className={`growth-callout ${growth >= 0 ? 'positive' : 'negative'}`}>
-                {growth >= 0 ? '+' : ''}
-                {growth.toFixed(1)}%
+              <div className={`growth-callout ${(growth ?? 0) >= 0 ? 'positive' : 'negative'}`}>
+                {growth === null
+                  ? 'No comparison'
+                  : `${growth >= 0 ? '+' : ''}${growth.toFixed(1)}%`}
                 <small>
-                  change in selected year revenue vs {Number(year) - 1}
+                  {year} revenue compared with {lastYear}
                 </small>
               </div>
 
               <p className="compare-footnote">
-                Comparison uses all available transactions for each year;
-                the main KPI cards respect the month filter.
+                Totals cover each full year and ignore the month filter.
               </p>
             </section>
 

@@ -1,374 +1,212 @@
-import React, { useEffect, useState } from 'react';
-import { Search, Plus, RefreshCw, Edit, Trash2, X } from 'lucide-react';
-import api, { fetchAll } from 'api/axios';
-import { useAuth } from 'context/AuthContext';
-import { isLowStock, money, STOCK_STATES, stockState, unitsByProduct } from 'utils/business';
+import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Download, PackageOpen, PackagePlus, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { TableSkeleton } from '../../components/common/Skeleton';
+import api, { errorMessage, fetchAllProducts } from 'api/axios';
+import { useAuth } from 'context/AuthContext';
+import { useApi } from 'hooks/useApi';
+import Modal, { ConfirmModal } from 'components/common/Modal';
+import ProductThumb from 'components/common/ProductThumb';
+import { EmptyState, LoadError, Pager, TableSkeleton } from 'components/common/Status';
+import { count, downloadCsv, isLowStock, money, moneyExact, STOCK_STATES, stockState } from 'utils/business';
+import ProductModal from './ProductModal';
+
+const PAGE_SIZE = 10;
+const PRICES = {
+  'under-500': ['Under ₹500', p => p < 500],
+  '500-5000': ['₹500 to ₹5,000', p => p >= 500 && p <= 5000],
+  'over-5000': ['Above ₹5,000', p => p > 5000]
+};
+
+function RestockModal({ product, onClose, onSaved }) {
+  const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/products/${product.id}/stock`, null, { params: { quantity: Number(amount) } });
+      toast.success(`${product.name}: ${count(data.stockQuantity)} in stock`);
+      onSaved(data);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not update the stock'));
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal title="Add stock" onClose={onClose} width={420}>
+      <form onSubmit={submit}>
+        <p className="muted">{product.name} has {count(product.stockQuantity)} {product.unit || 'units'} now.</p>
+        <div className="form-grid single">
+          <label>Units received<input data-autofocus type="number" min="1" max="100000" step="1" required value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        </div>
+        {Number(amount) > 0 && <p className="hint">New stock: {count(product.stockQuantity + Number(amount))}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Add stock'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 export default function Inventory() {
-  const [allProducts, setAllProducts] = useState([]); // Full set from backend
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [subcategoryFilter, setSubcategoryFilter] = useState('');
-  const [brandFilter, setBrandFilter] = useState('');
-  const [stockFilter, setStockFilter] = useState('');
-  const [priceFilter, setPriceFilter] = useState('');
-  const [sortBy, setSortBy] = useState('id-desc');
   const { isAdmin } = useAuth();
-  const [salesByProduct, setSalesByProduct] = useState({});
-  const [showModal, setShowModal] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
-  const [addingCategory, setAddingCategory] = useState(false);
-  const [newCategory, setNewCategory] = useState('');
-  const [addingSubcategory, setAddingSubcategory] = useState(false);
-  const [newSubcategory, setNewSubcategory] = useState('');
-  
-  // Pagination state (Frontend-side)
-  const [currentPage, setCurrentPage] = useState(0);
-  const pageSize = 10;
+  const [params] = useSearchParams();
+  const { data: products, error, busy, reload, setData } = useApi('/products', fetchAllProducts);
+  const { data: units } = useApi('/products/units-sold');
+  const [filters, setFilters] = useState(() => ({
+    search: params.get('search') || '', category: '', brand: '', stock: params.get('stock') || '', price: '',
+    sort: params.get('sort') || 'id-desc'
+  }));
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [restocking, setRestocking] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [busyDelete, setBusyDelete] = useState(false);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    name: '',
-    category: '',
-    subcategory: '',
-    brand: '',
-    supplier: '',
-    expiryDate: '',
-    sku: '',
-    costPrice: '',
-    sellingPrice: '',
-    stockQuantity: 0,
-    lowStockThreshold: 10,
-    unit: 'pcs',
-    description: ''
-  });
-
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  const fetchInitialData = async () => {
-    setLoading(true);
-    try {
-      const [productRows, categoryRes, salesRows] = await Promise.all([
-        fetchAll('/products'),
-        api.get('/products/categories'),
-        fetchAll('/sales')
-      ]);
-      setAllProducts(productRows);
-      setCategories(Array.isArray(categoryRes.data) ? categoryRes.data.filter(Boolean).sort() : []);
-      setSalesByProduct(unitsByProduct(salesRows));
-    } catch {
-      toast.error('Failed to load inventory');
-    } finally {
-      setLoading(false);
-    }
+  const change = (field) => (e) => {
+    setFilters(f => ({ ...f, [field]: e.target.value }));
+    setPage(0);
   };
 
-  const reloadData = () => {
-    fetchInitialData();
-  };
+  const all = useMemo(() => products || [], [products]);
+  const options = (field) => [...new Set(all.map(p => p[field]).filter(Boolean))].sort();
 
-  // 1. FILTER Logic (Frontend)
-  const filterSubcategories = [...new Set(allProducts.filter(p => !categoryFilter || p.category === categoryFilter).map(p => p.subcategory).filter(Boolean))].sort();
-  const subcategories = [...new Set(allProducts.filter(p => !formData.category || p.category === formData.category).map(p => p.subcategory).filter(Boolean))].sort();
-  const brands = [...new Set(allProducts.map(p => p.brand).filter(Boolean))].sort();
-  const suppliers = [...new Set(allProducts.map(p => p.supplier).filter(Boolean))].sort();
-  const addCategory = () => { const value = newCategory.trim(); if (!value) return; setCategories(prev => [...new Set([...prev, value])].sort()); setFormData(prev => ({...prev, category:value, subcategory:''})); setNewCategory(''); setAddingCategory(false); };
-  const addSubcategory = () => { const value = newSubcategory.trim(); if (!value) return; setFormData(prev => ({...prev, subcategory:value})); setNewSubcategory(''); setAddingSubcategory(false); };
-  const filtered = allProducts.filter(p => {
-    const q = search.toLowerCase();
-    const matchSearch = (p.name || '').toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) || (p.brand || '').toLowerCase().includes(q);
-    const matchCategory = categoryFilter ? p.category === categoryFilter : true;
-    const matchSub = subcategoryFilter ? p.subcategory === subcategoryFilter : true;
-    const matchBrand = brandFilter ? p.brand === brandFilter : true;
-    const matchStock = stockFilter ? stockState(p) === stockFilter : true;
-    const matchPrice = priceFilter === 'under500' ? Number(p.sellingPrice) < 500 : priceFilter === '500-5000' ? Number(p.sellingPrice) >= 500 && Number(p.sellingPrice) <= 5000 : priceFilter === 'over5000' ? Number(p.sellingPrice) > 5000 : true;
-    return matchSearch && matchCategory && matchSub && matchBrand && matchStock && matchPrice;
+  const rows = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    const [field, direction] = filters.sort.split('-');
+    const sign = direction === 'asc' ? 1 : -1;
+    const value = (p) => (field === 'sold' ? units?.[p.id] || 0 : Number(p[field] || 0));
+    return all
+      .filter(p =>
+        (!q || `${p.name} ${p.sku} ${p.brand} ${p.category}`.toLowerCase().includes(q)) &&
+        (!filters.category || p.category === filters.category) &&
+        (!filters.brand || p.brand === filters.brand) &&
+        (!filters.stock || (filters.stock === 'needs' ? isLowStock(p) : stockState(p) === filters.stock)) &&
+        (!filters.price || PRICES[filters.price][1](Number(p.sellingPrice))))
+      .sort((a, b) => sign * (field === 'name'
+        ? a.name.localeCompare(b.name)
+        : value(a) - value(b)));
+  }, [all, filters, units]);
+
+  const replace = (saved) => setData(list => {
+    const others = (list || []).filter(p => p.id !== saved.id);
+    return [saved, ...others];
   });
 
-  const sorted = [...filtered].sort((a, b) => {
-    const [field, dir] = sortBy.split('-');
-    const valA = field === 'sales' ? (salesByProduct[a.id] || 0) : field === 'name' ? String(a.name || '').toLowerCase() : Number(a[field] || 0);
-    const valB = field === 'sales' ? (salesByProduct[b.id] || 0) : field === 'name' ? String(b.name || '').toLowerCase() : Number(b[field] || 0);
-    if (valA < valB) return dir === 'asc' ? -1 : 1;
-    if (valA > valB) return dir === 'asc' ? 1 : -1;
-    return 0;
-  });
-
-  // 3. PAGINATION Logic (Frontend)
-  const totalPages = Math.ceil(sorted.length / pageSize);
-  const paginatedProducts = sorted.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
-
-  const lowStockCount = allProducts.filter(isLowStock).length;
-  const totalStockValue = allProducts.reduce((acc, p) => acc + (p.costPrice * p.stockQuantity), 0);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const remove = async () => {
+    setBusyDelete(true);
     try {
-      if (editingProduct) {
-        await api.put(`/products/${editingProduct.id}`, formData);
-        toast.success('Product updated successfully');
-      } else {
-        await api.post('/products', formData);
-        toast.success('Product added to inventory');
-      }
-      setShowModal(false);
-      resetForm();
-      reloadData();
+      await api.delete(`/products/${deleting.id}`);
+      toast.success('Product deleted');
+      setData(list => list.filter(p => p.id !== deleting.id));
+      setDeleting(null);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Error saving product');
+      toast.error(errorMessage(err, 'Could not delete the product'));
     }
+    setBusyDelete(false);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
-    try {
-      await api.delete(`/products/${id}`);
-      toast.success('Product removed');
-      reloadData();
-    } catch (err) {
-      toast.error('Failed to delete product');
-    }
-  };
+  const exportCsv = () => downloadCsv('BizAnalyzer_inventory.csv', [
+    ['Name', 'SKU', 'Category', 'Subcategory', 'Brand', 'Supplier', 'Cost', 'Price', 'Stock', 'Low stock level', 'Status', 'Units sold'],
+    ...rows.map(p => [p.name, p.sku, p.category, p.subcategory, p.brand, p.supplier, p.costPrice, p.sellingPrice,
+      p.stockQuantity, p.lowStockThreshold, STOCK_STATES[stockState(p)].label, units?.[p.id] || 0])
+  ]);
 
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      category: categories[0] || '',
-      subcategory: '', brand: '', supplier: '', expiryDate: '',
-      sku: '',
-      costPrice: '',
-      sellingPrice: '',
-      stockQuantity: 0,
-      lowStockThreshold: 10,
-      unit: 'pcs',
-      description: ''
-    });
-    setEditingProduct(null);
-  };
-
-  const openEditModal = (product) => {
-    setEditingProduct(product);
-    setFormData({
-      name: product.name || '',
-      category: product.category || '',
-      subcategory: product.subcategory || '', brand: product.brand || '', supplier: product.supplier || '', expiryDate: product.expiryDate || '',
-      sku: product.sku || '',
-      costPrice: product.costPrice || '',
-      sellingPrice: product.sellingPrice || '',
-      stockQuantity: product.stockQuantity || 0,
-      lowStockThreshold: product.lowStockThreshold ?? 10,
-      unit: product.unit || 'pcs',
-      description: product.description || ''
-    });
-    setShowModal(true);
-  };
+  const totalPages = Math.ceil(rows.length / PAGE_SIZE);
+  const current = Math.min(page, Math.max(0, totalPages - 1));
+  const levels = [
+    ['', 'All', all.length],
+    ['needs', 'Needs restocking', all.filter(isLowStock).length],
+    ['out', 'Out of stock', all.filter(p => stockState(p) === 'out').length],
+    ['overstock', 'Too much', all.filter(p => stockState(p) === 'overstock').length]
+  ];
+  const stockValue = all.reduce((sum, p) => sum + p.costPrice * p.stockQuantity, 0);
 
   return (
-    <div className="fade-in">
+    <div>
       <div className="page-top">
-        <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>Inventory Control</h1>
-          <p style={{ color: 'var(--text-muted)' }}>Real-time warehouse and stock management</p>
-        </div>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button onClick={reloadData} aria-label="Refresh inventory" className="btn btn-outline" style={{ padding: 10 }}>
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button className="btn btn-primary" style={{ gap: 8 }} onClick={() => { resetForm(); setShowModal(true); }}>
-            <Plus size={18} /> Add New Item
-          </button>
+        <div className="page-header"><h1>Stock</h1><p>{products ? `${count(all.length)} products, worth ${money(stockValue)} at cost` : 'Loading products...'}</p></div>
+        <div className="page-actions">
+          <button className="btn btn-outline" onClick={() => reload()} disabled={busy} aria-label="Refresh inventory"><RefreshCw size={17} className={busy ? 'animate-spin' : ''} /></button>
+          <button className="btn btn-outline" onClick={exportCsv} disabled={!rows.length}><Download size={16} /> CSV</button>
+          <button className="btn btn-primary" onClick={() => setEditing({})}><Plus size={17} /> Add product</button>
         </div>
       </div>
 
-      <div className="grid-4" style={{ marginBottom: 24 }}>
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Unique Items</div>
-          <div style={{ fontSize: 24, fontWeight: 700 }}>{allProducts.length}</div>
+      <div className="card flush">
+        <div className="tabs" role="group" aria-label="Stock level">
+          {levels.map(([key, label, total]) => (
+            <button key={label} aria-pressed={filters.stock === key} onClick={() => change('stock')({ target: { value: key } })}>
+              {label}{products && <span>{count(total)}</span>}
+            </button>
+          ))}
         </div>
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Low Stock Alert</div>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>{lowStockCount}</div>
-        </div>
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Active Categories</div>
-          <div style={{ fontSize: 24, fontWeight: 700 }}>{categories.length}</div>
-        </div>
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>Total Inventory Value</div>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{money(totalStockValue)}</div>
-        </div>
-      </div>
-
-      <div className="card filter-bar">
-        <div className="filter-search">
-          <Search size={18} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input 
-            className="form-control" style={{ paddingLeft: 40, width: '100%' }} placeholder="Search product name or SKU..."
-            value={search} onChange={e => { setSearch(e.target.value); setCurrentPage(0); }}
-          />
-        </div>
-        
-        <select 
-          className="form-control" style={{ width: 180 }}
-          value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setSubcategoryFilter(''); setCurrentPage(0); }}
-        >
-          <option value="">All Categories</option>
-          {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-        </select>
-
-        <select className="form-control" style={{ width: 180 }} value={subcategoryFilter} onChange={e => { setSubcategoryFilter(e.target.value); setCurrentPage(0); }}>
-          <option value="">All Subcategories</option>{filterSubcategories.map(x => <option key={x} value={x}>{x}</option>)}
-        </select>
-        <select className="form-control" style={{ width: 150 }} value={brandFilter} onChange={e => { setBrandFilter(e.target.value); setCurrentPage(0); }}>
-          <option value="">All Brands</option>{[...new Set(allProducts.map(p=>p.brand).filter(Boolean))].sort().map(x=><option key={x} value={x}>{x}</option>)}
-        </select>
-        <select className="form-control" style={{ width: 145 }} value={stockFilter} onChange={e => { setStockFilter(e.target.value); setCurrentPage(0); }}>
-          <option value="">All Stock States</option><option value="out">Out of stock</option><option value="critical">Critical stock</option><option value="low">Low stock</option><option value="healthy">Healthy stock</option><option value="overstock">Overstocked</option>
-        </select>
-        <select className="form-control" style={{ width: 145 }} value={priceFilter} onChange={e => { setPriceFilter(e.target.value); setCurrentPage(0); }}>
-          <option value="">All Prices</option><option value="under500">Under ₹500</option><option value="500-5000">₹500–₹5,000</option><option value="over5000">Above ₹5,000</option>
-        </select>
-        <select className="form-control" style={{ width: 180 }} value={sortBy} onChange={e => { setSortBy(e.target.value); setCurrentPage(0); }}>
-          <option value="id-desc">Recently Added</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="sellingPrice-asc">Price: Low to High</option><option value="sellingPrice-desc">Price: High to Low</option><option value="stockQuantity-asc">Stock: Low to High</option><option value="stockQuantity-desc">Stock: High to Low</option><option value="sales-asc">Sales: Low to High</option><option value="sales-desc">Sales: High to Low</option>
-        </select>
-      </div>
-
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th style={{ paddingLeft: 24 }}>Product</th>
-                <th>Category</th>
-                <th>SKU / Brand</th>
-                <th>Selling Price</th>
-                <th>Units Sold</th>
-                <th>Stock Level</th>
-                <th style={{ textAlign: 'right', paddingRight: 24 }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? <TableSkeleton rows={5} cols={7} /> : (
-                paginatedProducts.map(p => (
-                  <tr key={p.id}>
-                    <td style={{ paddingLeft: 24 }}>
-                      <div style={{ fontWeight: 600 }}>{p.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>ID: #{p.id}</div>
-                    </td>
-                    <td><span className="badge badge-info">{p.category}</span></td>
-                    <td><code>{p.sku}</code><div style={{fontSize:11,color:'var(--text-muted)',marginTop:3}}>{p.brand || '—'}</div></td>
-                    <td style={{ fontWeight: 600 }}>₹{Number(p.sellingPrice).toLocaleString('en-IN')}</td>
-                    <td style={{fontWeight:700,color:'var(--accent-cyan)'}}>{salesByProduct[p.id] || 0}</td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                         <div style={{ 
-                           width: 8, height: 8, borderRadius: '50%', 
-                           background: STOCK_STATES[stockState(p)].color
-                         }} />
-                         <span style={{ fontWeight: 700, color: isLowStock(p) ? 'var(--danger)' : 'inherit' }}>
-                           {p.stockQuantity} {p.unit} · {STOCK_STATES[stockState(p)].label}
-                         </span>
-                      </div>
-                    </td>
-                    <td style={{ textAlign: 'right', paddingRight: 24 }}>
-                      <button className="btn btn-outline" style={{ padding: 8, marginRight: 8 }} aria-label={`Edit ${p.name}`} onClick={() => openEditModal(p)}><Edit size={14} /></button>
-                      {isAdmin && <button className="btn btn-outline" style={{ padding: 8, color: 'var(--danger)' }} aria-label={`Delete ${p.name}`} onClick={() => handleDelete(p.id)}><Trash2 size={14} /></button>}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          {!loading && paginatedProducts.length === 0 && (
-            <div style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>
-              No products match your criteria.
-            </div>
+        <div className="filter-bar">
+          <div className="filter-search"><Search size={18} />
+            <input type="search" aria-label="Search products" placeholder="Search name, SKU, brand or category" value={filters.search} onChange={change('search')} />
+          </div>
+          <select aria-label="Category" value={filters.category} onChange={change('category')}>
+            <option value="">All categories</option>{options('category').map(x => <option key={x}>{x}</option>)}
+          </select>
+          <select aria-label="Sort" value={filters.sort} onChange={change('sort')}>
+            <option value="id-desc">Newest first</option><option value="name-asc">Name A to Z</option><option value="name-desc">Name Z to A</option>
+            <option value="sellingPrice-asc">Lowest price</option><option value="sellingPrice-desc">Highest price</option>
+            <option value="stockQuantity-asc">Lowest stock</option><option value="stockQuantity-desc">Highest stock</option>
+            <option value="sold-desc">Most sold</option><option value="sold-asc">Least sold</option>
+          </select>
+          <button className="btn btn-outline" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={16} /> Filters</button>
+          {(more || filters.brand || filters.price) && (
+            <>
+              <select aria-label="Brand" value={filters.brand} onChange={change('brand')}>
+                <option value="">All brands</option>{options('brand').map(x => <option key={x}>{x}</option>)}
+              </select>
+              <select aria-label="Price" value={filters.price} onChange={change('price')}>
+                <option value="">All prices</option>{Object.entries(PRICES).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </>
           )}
         </div>
-        
-        {!loading && totalPages > 1 && (
-          <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Showing {paginatedProducts.length} of {sorted.length} results
-            </div>
-            <div style={{ display: 'flex', gap: 12 }}>
-              <button className="btn btn-outline" disabled={currentPage === 0} onClick={() => setCurrentPage(p => p - 1)}>Prev</button>
-              <div style={{ alignSelf: 'center', fontWeight: 'bold' }}>{currentPage + 1} / {totalPages}</div>
-              <button className="btn btn-outline" disabled={currentPage >= totalPages - 1} onClick={() => setCurrentPage(p => p + 1)}>Next</button>
-            </div>
+
+        {error && !products ? <LoadError onRetry={reload} /> : (
+          <div className="table-container">
+            <table className="stack-table">
+              <thead><tr><th>Product</th><th>Category</th><th>SKU</th><th className="align-right">Price</th><th className="align-right">Sold</th><th>In stock</th><th className="align-right">Actions</th></tr></thead>
+              <tbody>
+                {!products ? <TableSkeleton rows={8} cols={7} /> : rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(p => {
+                  const state = STOCK_STATES[stockState(p)];
+                  return (
+                    <tr key={p.id}>
+                      <td><div className="with-thumb"><ProductThumb product={p} /><div><b>{p.name}</b><small className="muted block">{p.brand}</small></div></div></td>
+                      <td data-label="Category">{p.category || 'None'}</td>
+                      <td data-label="SKU">{p.sku}</td>
+                      <td className="align-right amount-cell" data-label="Price">{moneyExact(p.sellingPrice)}</td>
+                      <td className="align-right" data-label="Sold">{units ? count(units[p.id]) : '…'}</td>
+                      <td data-label="In stock"><span className="stock" style={{ '--stock': state.color }}><b>{count(p.stockQuantity)}</b> {p.unit}<small>{state.label}</small></span></td>
+                      <td className="align-right">
+                        <div className="row-actions">
+                          <button className="icon-btn" title="Add stock" aria-label={`Add stock for ${p.name}`} onClick={() => setRestocking(p)}><PackagePlus size={17} /></button>
+                          <button className="icon-btn" title="Edit" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}><Pencil size={16} /></button>
+                          {isAdmin && <button className="icon-btn danger" title="Delete" aria-label={`Delete ${p.name}`} onClick={() => setDeleting(p)}><Trash2 size={16} /></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {products && !rows.length && <EmptyState icon={PackageOpen} title="No products found">Try a different search or filter.</EmptyState>}
           </div>
         )}
+        {rows.length > 0 && <Pager page={current} totalPages={totalPages} total={rows.length} noun="products" onChange={setPage} />}
       </div>
 
-      {showModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
-          background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1000, backdropFilter: 'blur(10px)'
-        }}>
-          <div className="card fade-in" style={{ width: '90%', maxWidth: 640, maxHeight: '92vh', overflowY: 'auto', padding: 32, position: 'relative' }}>
-            <button onClick={() => setShowModal(false)} aria-label="Close" style={{ position: 'absolute', right: 24, top: 24, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={24} /></button>
-            <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 28 }}>{editingProduct ? 'Edit Product' : 'Add New Item'}</h2>
-            
-            <form onSubmit={handleSubmit} className="grid-2" style={{ gap: 20 }}>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label className="form-label">Product Name</label>
-                <input className="form-control" required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">Category</label>
-                {!addingCategory ? <div style={{display:'flex',gap:8}}><select className="form-control" required value={formData.category} onChange={e => setFormData({...formData, category:e.target.value, subcategory:''})}><option value="">Select a category</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select><button type="button" className="btn btn-outline" title="Add category" onClick={()=>setAddingCategory(true)}><Plus size={16}/></button></div> : <div style={{display:'flex',gap:8}}><input autoFocus className="form-control" placeholder="New category name" value={newCategory} onChange={e=>setNewCategory(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addCategory();}}}/><button type="button" className="btn btn-primary" onClick={addCategory}>Add</button><button type="button" className="btn btn-outline" onClick={()=>setAddingCategory(false)}>Cancel</button></div>}
-              </div>
-              <div>
-                <label className="form-label">Subcategory / Genre</label>
-                {!addingSubcategory ? <div style={{display:'flex',gap:8}}><select className="form-control" value={formData.subcategory} onChange={e=>setFormData({...formData,subcategory:e.target.value})}><option value="">Select subcategory</option>{subcategories.map(c=><option key={c} value={c}>{c}</option>)}</select><button type="button" className="btn btn-outline" title="Add subcategory" onClick={()=>setAddingSubcategory(true)}><Plus size={16}/></button></div> : <div style={{display:'flex',gap:8}}><input autoFocus className="form-control" placeholder="New subcategory" value={newSubcategory} onChange={e=>setNewSubcategory(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSubcategory();}}}/><button type="button" className="btn btn-primary" onClick={addSubcategory}>Add</button><button type="button" className="btn btn-outline" onClick={()=>setAddingSubcategory(false)}>Cancel</button></div>}
-              </div>
-              <div>
-                <label className="form-label">Brand</label>
-                <input className="form-control" list="brand-options" value={formData.brand} onChange={e => setFormData({...formData, brand: e.target.value})} placeholder="Choose or type a brand" /><datalist id="brand-options">{brands.map(v=><option key={v} value={v}/>)}</datalist>
-              </div>
-              <div>
-                <label className="form-label">Supplier</label>
-                <input className="form-control" list="supplier-options" value={formData.supplier} onChange={e => setFormData({...formData, supplier: e.target.value})} placeholder="Choose or type a supplier" /><datalist id="supplier-options">{suppliers.map(v=><option key={v} value={v}/>)}</datalist>
-              </div>
-              <div>
-                <label className="form-label">Expiry date (if applicable)</label>
-                <input type="date" className="form-control" value={formData.expiryDate} onChange={e => setFormData({...formData, expiryDate: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">SKU</label>
-                <input className="form-control" required value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">Cost Price (₹)</label>
-                <input type="number" min="0" step="0.01" className="form-control" required value={formData.costPrice} onChange={e => setFormData({...formData, costPrice: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">Selling Price (₹)</label>
-                <input type="number" min="0" step="0.01" className="form-control" required value={formData.sellingPrice} onChange={e => setFormData({...formData, sellingPrice: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">Available Stock</label>
-                <input type="number" min="0" className="form-control" required value={formData.stockQuantity} onChange={e => setFormData({...formData, stockQuantity: e.target.value})} />
-              </div>
-              <div>
-                <label className="form-label">Low Stock Threshold</label>
-                <input type="number" min="0" className="form-control" required value={formData.lowStockThreshold} onChange={e => setFormData({...formData, lowStockThreshold: e.target.value})} />
-              </div>
-              <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" style={{ padding: '12px 32px' }}>{editingProduct ? 'Update Product' : 'Register Product'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {editing && <ProductModal product={editing.id ? editing : null} products={all} onClose={() => setEditing(null)} onSaved={(p) => { replace(p); setEditing(null); }} />}
+      {restocking && <RestockModal product={restocking} onClose={() => setRestocking(null)} onSaved={(p) => { replace(p); setRestocking(null); }} />}
+      {deleting && <ConfirmModal title="Delete this product?" confirmLabel="Delete product" busy={busyDelete} onConfirm={remove} onClose={() => setDeleting(null)}
+        message={`${deleting.name} will be removed from your inventory. Past sales keep their records.`} />}
     </div>
   );
 }

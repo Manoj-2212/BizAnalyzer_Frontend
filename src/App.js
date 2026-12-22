@@ -16,6 +16,7 @@ const Sales = lazy(() => import('./pages/sales/Sales'));
 const Reports = lazy(() => import('./pages/reports/Reports'));
 const Alerts = lazy(() => import('./pages/alerts/Alerts'));
 const Chat = lazy(() => import('./pages/chat/Chat'));
+const Team = lazy(() => import('./pages/team/Team'));
 
 const ProtectedRoute = ({ children }) => {
   const { user } = useAuth();
@@ -32,26 +33,13 @@ function App() {
     <AuthProvider>
       <Router>
         <Toaster
-          position="top-right"
+          position="top-center"
           toastOptions={{
             style: {
-              background: '#1a2235',
-              color: '#f1f5f9',
-              border: '1px solid #2d3748',
-              borderRadius: 12,
-              fontSize: 14
-            },
-            success: {
-              iconTheme: {
-                primary: '#10b981',
-                secondary: '#fff'
-              }
-            },
-            error: {
-              iconTheme: {
-                primary: '#ef4444',
-                secondary: '#fff'
-              }
+              background: '#16213a',
+              color: '#ffffff',
+              borderRadius: 4,
+              maxWidth: 420
             }
           }}
         />
@@ -81,6 +69,8 @@ function App() {
               element={<Alerts />} />
             <Route path="chat"
               element={<Chat />} />
+            <Route path="team"
+              element={<Team />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

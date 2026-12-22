@@ -2,16 +2,16 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Download, RefreshCw } from 'lucide-react';
 import { useAnalytics } from 'hooks/useAnalytics';
-import { BarRows, MonthChart, PeriodPicker, Sheet } from 'components/common/Charts';
+import { BarRows, Donut, MonthChart, PeriodPicker, Sheet } from 'components/common/Charts';
 import { LoadError, PageSkeleton } from 'components/common/Status';
 import {
-  count, downloadCsv, formatPercent, money, MONTHS, paymentLabel, percentChange, topWithOthers
+  count, downloadCsv, formatPercent, money, moneyShort, MONTHS, paymentLabel, percentChange, topWithOthers
 } from 'utils/business';
 
 const margin = (profit, revenue) => (revenue > 0 ? `${((profit / revenue) * 100).toFixed(1)}%` : '');
 
 const NameList = ({ rows, empty }) => (rows.length
-  ? <ol className="rows">{rows.map(r => <li key={r.id}><div><span>{r.name}{r.detail && <small>{r.detail}</small>}</span><strong>{r.value}</strong></div></li>)}</ol>
+  ? <ol className="rows plain">{rows.map(r => <li key={r.id}><div><span>{r.name}{r.detail && <small>{r.detail}</small>}</span><strong>{r.value}</strong></div></li>)}</ol>
   : <p className="muted">{empty}</p>);
 
 export default function Reports() {
@@ -72,8 +72,8 @@ export default function Reports() {
 
         <div className="thirds">
           <Sheet title="Revenue by category" note={period}><BarRows rows={topWithOthers(data.categoryRevenue, 8)} format={money} share /></Sheet>
-          <Sheet title="How customers paid" note={period}><BarRows rows={data.paymentRevenue.map(p => ({ ...p, name: paymentLabel(p.name) }))} format={money} color="var(--good)" share /></Sheet>
-          <Sheet title="Units in stock" note="Now"><BarRows rows={topWithOthers(data.stockByCategory, 8)} format={count} color="var(--bar-2)" /></Sheet>
+          <Sheet title="How customers paid" note={period}><Donut rows={data.paymentRevenue.map(p => ({ ...p, name: paymentLabel(p.name) }))} total={moneyShort(data.totals.revenue)} label="received" format={money} /></Sheet>
+          <Sheet title="Units in stock" note="Now"><BarRows rows={topWithOthers(data.stockByCategory, 8)} format={count} color="var(--lamp)" /></Sheet>
         </div>
         <div className="thirds">
           <Sheet title="Sold the most" note={`Units, ${period}`}><NameList empty="No sales in this period." rows={data.topProducts.map(p => ({ ...p, value: count(p.units) }))} /></Sheet>

@@ -8,7 +8,7 @@ import { useApi } from 'hooks/useApi';
 import { useDebounced } from 'hooks/useDebounced';
 import { ConfirmModal } from 'components/common/Modal';
 import { EmptyState, LoadError, Pager, TableSkeleton } from 'components/common/Status';
-import { downloadCsv, moneyExact, paymentLabel, PAYMENTS, shortDate } from 'utils/business';
+import { downloadCsv, moneyExact, paymentColor, paymentLabel, PAYMENTS, shortDate } from 'utils/business';
 import InvoiceModal from './InvoiceModal';
 import NewSaleModal from './NewSaleModal';
 
@@ -129,7 +129,7 @@ export default function Sales() {
                     <td className="invoice-code">{s.invoiceNumber}</td>
                     <td><b>{s.customerName || 'Walk-in'}</b><small className="muted block">{s.customerPhone}</small></td>
                     <td className="nowrap" data-label="Date">{shortDate(s.saleDate)}</td>
-                    <td data-label="Paid by">{paymentLabel(s.paymentMethod)}</td>
+                    <td data-label="Paid by"><span className="pay" style={{ '--tile': paymentColor(s.paymentMethod) }}>{paymentLabel(s.paymentMethod)}</span></td>
                     <td className="align-right amount-cell" data-label="Total">{moneyExact(s.totalAmount)}</td>
                     <td className={`align-right ${s.profit < 0 ? 'loss-cell' : 'profit-cell'}`} data-label="Profit">{moneyExact(s.profit)}</td>
                     <td className="align-right">

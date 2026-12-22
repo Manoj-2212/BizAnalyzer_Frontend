@@ -1,363 +1,73 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Eye,
-  EyeOff,
-  BarChart3,
-  Receipt,
-  Zap
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import api from '../../api/axios';
+import { Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
-import loginArt from '../../assets/login-art.svg';
+import api, { errorMessage } from 'api/axios';
+import { useAuth } from 'context/AuthContext';
+
+// Public demo account with staff rights. It cannot delete sales or manage people.
+const DEMO = { username: 'staff', password: 'staff123' };
 
 export default function Login() {
-  const [form, setForm] = useState({
-    username: '',
-    password: ''
-  });
-
+  const [form, setForm] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-
+  const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
-
-  // The free backend sleeps when idle, so explain a long first wait.
-  useEffect(() => {
-    if (!loading) {
-      setSlow(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setSlow(true), 4000);
-    return () => clearTimeout(timer);
-  }, [loading]);
-
+  const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const set = (field) => (e) => setForm(f => ({ ...f, [field]: e.target.value }));
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  useEffect(() => { document.title = 'Sign in | BizAnalyzer'; }, []);
 
-    if (loading) return;
+  // The free server sleeps when idle, so explain a long first wait.
+  useEffect(() => {
+    if (!busy) { setSlow(false); return undefined; }
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [busy]);
 
-    setLoading(true);
-
+  const signIn = async ({ username, password }) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
-      const res = await api.post('/auth/login', {
-        username: form.username.trim(),
-        password: form.password
-      });
-
-      if (!res.data || !res.data.token) {
-        toast.error('Something went wrong. Please try again.');
-        return;
-      }
-
-      login(res.data);
-
-      toast.success('Welcome back!');
+      const { data } = await api.post('/auth/login', { username: username.trim(), password });
+      if (!data?.token) throw new Error('No token');
+      login(data);
+      toast.success(`Signed in as ${data.username}`);
       navigate('/dashboard');
-
     } catch (err) {
-      const status = err.response?.status;
-      const serverMessage =
-        err.response?.data?.message ||
-        err.response?.data?.error ||
-        err.response?.data?.errorMessage;
-
-      if (!err.response) {
-        toast.error(
-          'The server did not respond. Please try again in a minute.'
-        );
-      } else if (status === 401 || status === 403) {
-        toast.error(serverMessage || 'Invalid username or password.');
-      } else {
-        toast.error(
-          serverMessage || ('Login failed. Server status: ' + status)
-        );
-      }
-
-    } finally {
-      setLoading(false);
+      setError(err.response
+        ? errorMessage(err, 'Sign-in failed. Try again.')
+        : 'The server did not answer. Try again in a minute.');
+      setBusy(false);
     }
   };
 
   return (
-    <div className="login-page">
-
-      <div className="login-intro" style={{
-        flex: 1,
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 60,
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-
-        <div style={{
-          position: 'absolute',
-          width: 400,
-          height: 400,
-          borderRadius: '50%',
-          background: 'rgba(99,102,241,0.08)',
-          top: -100,
-          left: -100
-        }} />
-
-        <div style={{
-          position: 'absolute',
-          width: 300,
-          height: 300,
-          borderRadius: '50%',
-          background: 'rgba(139,92,246,0.06)',
-          bottom: -50,
-          right: -50
-        }} />
-
-        <div style={{
-          position: 'relative',
-          zIndex: 1,
-          textAlign: 'center',
-          maxWidth: 420
-        }}>
-
-          <img src={loginArt} alt="" className="login-art" width="420" height="250" />
-
-          <h1 style={{
-            fontSize: 38,
-            fontWeight: 800,
-            color: 'white',
-            fontFamily: 'var(--font-heading)',
-            lineHeight: 1.1,
-            marginBottom: 16
-          }}>
-            Business &<br />
-            <span style={{
-              background: 'var(--gradient-purple)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}>
-              Sales Analyzer
+    <main className="book cloth">
+      <div className="label" data-theme="light">
+        <h1>BizAnalyzer</h1>
+        <p>The account book for your shop</p>
+        <form onSubmit={(e) => { e.preventDefault(); signIn(form); }}>
+          <label>Username
+            <input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={set('username')} />
+          </label>
+          <label htmlFor="password">Password
+            <span className="password">
+              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={set('password')} />
+              <button type="button" className="icon-btn" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(s => !s)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
             </span>
-          </h1>
-
-          <p style={{
-            color: '#94a3b8',
-            fontSize: 16,
-            lineHeight: 1.7,
-            marginBottom: 28
-          }}>
-            See what sells, what is running low and what you earned.
-          </p>
-
-          {[
-            {
-              icon: BarChart3,
-              text: 'Revenue, profit and stock in one view'
-            },
-            {
-              icon: Receipt,
-              text: 'Bills, GST and invoices in seconds'
-            },
-            {
-              icon: Zap,
-              text: 'AI assistant that knows your numbers'
-            }
-          ].map(({ icon: Icon, text }) => (
-            <div key={text} style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              marginBottom: 16,
-              textAlign: 'left'
-            }}>
-              <div style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                background: 'rgba(99,102,241,0.15)',
-                border: '1px solid rgba(99,102,241,0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}>
-                <Icon size={18} color="#818cf8" />
-              </div>
-
-              <span style={{
-                color: '#cbd5e1',
-                fontSize: 14,
-                fontWeight: 500
-              }}>
-                {text}
-              </span>
-            </div>
-          ))}
-        </div>
+          </label>
+          {error && <p className="field-error" role="alert">{error}</p>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
+          {slow && <p className="hint" role="status">The server is waking up. The first sign-in can take about a minute.</p>}
+        </form>
+        <button className="btn btn-outline" disabled={busy} onClick={() => signIn(DEMO)}>Try the demo shop</button>
       </div>
-
-      <div className="login-panel" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--bg-secondary)'
-      }}>
-        <div style={{
-          width: '100%',
-          maxWidth: 380
-        }}>
-
-          <div style={{ marginBottom: 36 }}>
-            <h2 style={{
-              fontSize: 28,
-              fontWeight: 800,
-              color: 'var(--text-primary)',
-              fontFamily: 'var(--font-heading)',
-              marginBottom: 8
-            }}>
-              Welcome back <span role="img" aria-label="waving hand">{'\u{1F44B}'}</span>
-            </h2>
-
-            <p style={{
-              color: 'var(--text-muted)',
-              fontSize: 14
-            }}>
-              Sign in to your account to continue
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit}>
-
-            <div className="input-group">
-              <label htmlFor="username">Username</label>
-
-              <input
-                id="username"
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="Enter your username"
-                value={form.username}
-                onChange={e => setForm({
-                  ...form,
-                  username: e.target.value
-                })}
-                required
-              />
-            </div>
-
-            <div className="input-group">
-              <label htmlFor="password">Password</label>
-
-              <div style={{ position: 'relative' }}>
-                <input
-                  id="password"
-                  autoComplete="current-password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
-                  value={form.password}
-                  onChange={e => setForm({
-                    ...form,
-                    password: e.target.value
-                  })}
-                  required
-                  style={{ paddingRight: 44 }}
-                />
-
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() =>
-                    setShowPassword(!showPassword)
-                  }
-                  style={{
-                    position: 'absolute',
-                    right: 12,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    padding: 0
-                  }}
-                >
-                  {showPassword
-                    ? <EyeOff size={18} />
-                    : <Eye size={18} />
-                  }
-                </button>
-              </div>
-            </div>
-
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%',
-                justifyContent: 'center',
-                padding: '13px 20px',
-                fontSize: 15,
-                marginTop: 8,
-                opacity: loading ? 0.7 : 1
-              }}
-            >
-              {loading
-                ? <>
-                    <div
-                      className="spinner"
-                      style={{ width: 16, height: 16 }}
-                    />
-                    Signing in...
-                  </>
-                : 'Sign In'
-              }
-            </button>
-
-            {slow && (
-              <p role="status" className="login-hint">
-                Waking up the server. The first sign-in can take about a minute.
-              </p>
-            )}
-
-          </form>
-
-          <div style={{
-            marginTop: 28,
-            padding: 16,
-            background: 'rgba(99,102,241,0.08)',
-            border: '1px solid rgba(99,102,241,0.15)',
-            borderRadius: 12
-          }}>
-
-            <p style={{
-              fontSize: 12,
-              color: 'var(--text-muted)',
-              marginBottom: 8,
-              fontWeight: 600
-            }}>
-              Demo login
-            </p>
-
-            <p style={{
-              fontSize: 12,
-              color: '#818cf8'
-            }}>
-              Username: staff · Password: staff123
-            </p>
-
-          </div>
-        </div>
-      </div>
-    </div>
+    </main>
   );
 }
-

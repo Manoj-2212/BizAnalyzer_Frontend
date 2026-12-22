@@ -1,47 +1,27 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Award, Download, Percent, PiggyBank, RefreshCw, ShoppingCart, TimerOff, TrendingDown, TrendingUp
-} from 'lucide-react';
-import {
-  Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis
-} from 'recharts';
+import { Download, RefreshCw } from 'lucide-react';
 import { useAnalytics } from 'hooks/useAnalytics';
-import {
-  axis, BarList, Donut, Panel, PeriodPicker, tooltipStyle
-} from 'components/common/Charts';
+import { BarRows, MonthChart, PeriodPicker, Sheet } from 'components/common/Charts';
 import { LoadError, PageSkeleton } from 'components/common/Status';
 import {
-  count, downloadCsv, money, moneyShort, MONTHS, paymentLabel, topWithOthers
+  count, downloadCsv, formatPercent, money, MONTHS, paymentLabel, percentChange, topWithOthers
 } from 'utils/business';
 
-const Ranking = ({ icon: Icon, color, title, subtitle, rows, empty, children }) => (
-  <div className="panel ranking">
-    <div className="ranking-head">
-      <span className="metric-icon" style={{ '--metric-color': color }}><Icon size={18} /></span>
-      <div><h3>{title}</h3><p>{subtitle}</p></div>
-    </div>
-    {rows.length
-      ? <ol>{rows.map(r => (
-          <li key={r.id}>
-            <div><b>{r.name}</b>{r.detail && <small>{r.detail}</small>}</div>
-            <span style={{ color, background: `${color}1f` }}>{r.value}</span>
-          </li>
-        ))}</ol>
-      : <p className="muted">{empty}</p>}
-    {children}
-  </div>
-);
+const margin = (profit, revenue) => (revenue > 0 ? `${((profit / revenue) * 100).toFixed(1)}%` : '');
+
+const NameList = ({ rows, empty }) => (rows.length
+  ? <ol className="rows">{rows.map(r => <li key={r.id}><div><span>{r.name}{r.detail && <small>{r.detail}</small>}</span><strong>{r.value}</strong></div></li>)}</ol>
+  : <p className="muted">{empty}</p>);
 
 export default function Reports() {
   const { data, error, busy, year, month, refresh, picker } = useAnalytics();
   const period = month ? `${MONTHS[month - 1]} ${year}` : String(year);
 
   const exportReport = () => downloadCsv(`BizAnalyzer_report_${period.replace(' ', '_')}.csv`, [
-    ['Period', period],
-    ['Revenue', data.totals.revenue], ['Profit', data.totals.profit],
-    ['Orders', data.totals.orders], ['Units sold', data.totals.units], [],
-    [`Month (${year})`, 'Revenue', 'Profit', 'Orders'],
+    ['Period', period], ['Revenue', data.totals.revenue], ['Profit', data.totals.profit],
+    ['Sales', data.totals.orders], ['Units sold', data.totals.units], [],
+    [`Month (${year})`, 'Revenue', 'Profit', 'Sales'],
     ...data.monthly.map(m => [MONTHS[m.month - 1], m.revenue, m.profit, m.orders]), [],
     ['Category', 'Revenue'], ...data.categoryRevenue.map(c => [c.name, c.value]), [],
     ['Payment method', 'Revenue'], ...data.paymentRevenue.map(p => [paymentLabel(p.name), p.value])
@@ -49,88 +29,58 @@ export default function Reports() {
 
   const header = (
     <div className="page-top">
-      <div className="page-header">
-        <h1>Reports & Insights</h1>
-        <p>What sells, what does not, and how the money comes in</p>
-      </div>
+      <div className="page-header"><h1>Reports</h1></div>
       <div className="page-actions">
-        <PeriodPicker {...picker} months={MONTHS} />
-        <button className="btn btn-outline" onClick={refresh} disabled={busy} aria-label="Refresh reports">
-          <RefreshCw size={17} className={busy ? 'animate-spin' : ''} />
-        </button>
-        <button className="btn btn-primary" onClick={exportReport} disabled={!data}><Download size={16} /> Export CSV</button>
+        <PeriodPicker {...picker} />
+        <button className="btn btn-outline" onClick={refresh} disabled={busy} aria-label="Refresh reports"><RefreshCw size={17} className={busy ? 'animate-spin' : ''} /></button>
+        <button className="btn btn-outline" onClick={exportReport} disabled={!data}><Download size={17} /> Download CSV</button>
       </div>
     </div>
   );
+  if (!data) return <>{header}{error ? <LoadError onRetry={refresh} /> : <PageSkeleton />}</>;
 
-  if (!data) {
-    return <div className="fade-in">{header}{error ? <LoadError onRetry={refresh} /> : <PageSkeleton />}</div>;
-  }
-
-  const { totals } = data;
-  const monthly = data.monthly.map(m => ({ ...m, name: MONTHS[m.month - 1] }));
-  const cards = [
-    ['Revenue', money(totals.revenue), TrendingUp, '#8b7cff'],
-    ['Profit', money(totals.profit), PiggyBank, '#27c9a5'],
-    ['Margin', `${totals.revenue > 0 ? ((totals.profit / totals.revenue) * 100).toFixed(1) : 0}%`, Percent, '#f6b94a'],
-    ['Average order', money(totals.orders ? totals.revenue / totals.orders : 0), ShoppingCart, '#55b8e8']
-  ];
+  const growth = percentChange(data.yearRevenue, data.previousYearRevenue);
+  const yearProfit = data.monthly.reduce((sum, m) => sum + Number(m.profit), 0);
+  const yearOrders = data.monthly.reduce((sum, m) => sum + m.orders, 0);
 
   return (
-    <div className="fade-in" aria-busy={busy}>
+    <div aria-busy={busy}>
       {header}
-      <div className="analytics-page">
-        <div className="metric-grid">
-          {cards.map(([label, value, Icon, color]) => (
-            <div className="metric-card" key={label}>
-              <div className="metric-top">
-                <span className="metric-label">{label}</span>
-                <span className="metric-icon" style={{ '--metric-color': color }}><Icon size={18} /></span>
-              </div>
-              <div className="metric-value">{value}</div>
-            </div>
-          ))}
-        </div>
+      <div className="stack">
+        <section className="sheet statement">
+          <div className="sheet-head"><h2>{year}, month by month</h2>
+            <p>{growth == null ? `No sales in ${year - 1} to compare with` : `Revenue ${formatPercent(growth)} against ${money(data.previousYearRevenue)} in ${year - 1}`}</p>
+          </div>
+          <MonthChart rows={data.monthly} year={year} selected={month} onSelect={picker.onMonth} />
+          <div className="table-container">
+            <table>
+              <thead><tr><th>Month</th><th className="align-right">Revenue</th><th className="align-right">Profit</th><th className="align-right">Margin</th><th className="align-right">Sales</th></tr></thead>
+              <tbody>
+                {data.monthly.filter(m => m.orders > 0).map(m => (
+                  <tr key={m.month}>
+                    <td>{MONTHS[m.month - 1]}</td><td className="align-right amount-cell">{money(m.revenue)}</td>
+                    <td className={`align-right ${m.profit < 0 ? 'loss-cell' : ''}`}>{money(m.profit)}</td>
+                    <td className="align-right">{margin(m.profit, m.revenue)}</td><td className="align-right">{count(m.orders)}</td>
+                  </tr>
+                ))}
+                {!yearOrders && <tr><td colSpan={5} className="muted table-empty">No sales in {year}.</td></tr>}
+              </tbody>
+              {yearOrders > 0 && <tfoot><tr><td>Total</td><td className="align-right">{money(data.yearRevenue)}</td><td className="align-right">{money(yearProfit)}</td><td className="align-right">{margin(yearProfit, data.yearRevenue)}</td><td className="align-right">{count(yearOrders)}</td></tr></tfoot>}
+            </table>
+          </div>
+        </section>
 
-        <div className="analytics-grid main-charts">
-          <Panel title="Monthly trend" subtitle={`Revenue and profit, ${year}`}>
-            <ResponsiveContainer width="100%" height={330}>
-              <BarChart data={monthly} barGap={2}>
-                <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-                <XAxis dataKey="name" {...axis} />
-                <YAxis {...axis} tickFormatter={moneyShort} width={58} />
-                <Tooltip formatter={money} cursor={{ fill: 'rgba(255,255,255,0.04)' }} {...tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="revenue" name="Revenue" fill="#8b7cff" radius={[4, 4, 0, 0]} animationDuration={500} />
-                <Bar dataKey="profit" name="Profit" fill="#27c9a5" radius={[4, 4, 0, 0]} animationDuration={500} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel title="Payment methods" subtitle={period}>
-            <Donut rows={data.paymentRevenue.map(p => ({ ...p, name: paymentLabel(p.name) }))} format={money} />
-          </Panel>
+        <div className="thirds">
+          <Sheet title="Revenue by category" note={period}><BarRows rows={topWithOthers(data.categoryRevenue, 8)} format={money} share /></Sheet>
+          <Sheet title="How customers paid" note={period}><BarRows rows={data.paymentRevenue.map(p => ({ ...p, name: paymentLabel(p.name) }))} format={money} color="var(--good)" share /></Sheet>
+          <Sheet title="Units in stock" note="Now"><BarRows rows={topWithOthers(data.stockByCategory, 8)} format={count} color="var(--bar-2)" /></Sheet>
         </div>
-
-        <div className="grid-2">
-          <Panel title="Revenue by category" subtitle={period}>
-            <BarList rows={data.categoryRevenue.slice(0, 8)} dataKey="value" name="Revenue" format={moneyShort} color="#27c9a5" height={330} />
-          </Panel>
-          <Panel title="Stock by category" subtitle="Units in stock now">
-            <BarList rows={topWithOthers(data.stockByCategory, 7)} dataKey="value" name="Units" format={count} color="#f6b94a" height={330} />
-          </Panel>
-        </div>
-
-        <div className="grid-3">
-          <Ranking icon={Award} color="#a99cff" title="Most sold" subtitle={`Units, ${period}`} empty="No sales in this period."
-            rows={data.topProducts.map(p => ({ ...p, value: count(p.units) }))} />
-          <Ranking icon={TrendingDown} color="#fbbf24" title="Slow movers" subtitle={`Fewest units, ${period}`} empty="No sales in this period."
-            rows={data.slowMovers.map(p => ({ ...p, value: count(p.units) }))} />
-          <Ranking icon={TimerOff} color="#f87171" title="Not selling" subtitle={`No sales in ${period}, most stock first`} empty="Every product sold in this period."
-            rows={data.unsoldProducts.map(p => ({ ...p, detail: p.category, value: `${count(p.stock)} in stock` }))}>
-            {data.unsoldCount > data.unsoldProducts.length && (
-              <Link className="text-link" to="/inventory?sort=sold-asc">See all {count(data.unsoldCount)}</Link>
-            )}
-          </Ranking>
+        <div className="thirds">
+          <Sheet title="Sold the most" note={`Units, ${period}`}><NameList empty="No sales in this period." rows={data.topProducts.map(p => ({ ...p, value: count(p.units) }))} /></Sheet>
+          <Sheet title="Sold the least" note={`Units, ${period}`}><NameList empty="No sales in this period." rows={data.slowMovers.map(p => ({ ...p, value: count(p.units) }))} /></Sheet>
+          <Sheet title="Did not sell" action={data.unsoldCount > 0 && <Link className="text-link" to="/inventory?sort=sold-asc">All {count(data.unsoldCount)}</Link>}>
+            <NameList empty="Every product sold in this period." rows={data.unsoldProducts.map(p => ({ ...p, detail: p.category, value: `${count(p.stock)} in stock` }))} />
+          </Sheet>
         </div>
       </div>
     </div>

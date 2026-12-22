@@ -130,9 +130,9 @@ export default function NewSaleModal({ onClose, onCreated }) {
           <label>Customer name<input value={sale.customerName} onChange={set('customerName')} placeholder="Walk-in customer" maxLength={100} /></label>
           <label>Phone<input type="tel" value={sale.customerPhone} onChange={set('customerPhone')} maxLength={20} /></label>
           <label>Email<input type="email" value={sale.customerEmail} onChange={set('customerEmail')} maxLength={100} /></label>
-          <label>Payment
+          <label>Paid by
             <select value={sale.paymentMethod} onChange={set('paymentMethod')}>
-              {Object.entries(PAYMENTS).map(([key, p]) => <option key={key} value={key}>{p.label}</option>)}
+              {Object.entries(PAYMENTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
           <label>Discount
@@ -162,7 +162,7 @@ export default function NewSaleModal({ onClose, onCreated }) {
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary" disabled={saving || !sale.items.length}>
-            {saving ? 'Saving...' : 'Complete sale'}
+            {saving ? 'Saving...' : sale.items.length ? `Complete sale, ${moneyExact(totals.total)}` : 'Complete sale'}
           </button>
         </div>
       </form>

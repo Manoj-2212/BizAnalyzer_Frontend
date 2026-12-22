@@ -9,12 +9,13 @@ import { useAuth } from '../../context/AuthContext';
 import api from 'api/axios';
 
 const pageTitles = {
-  '/dashboard': 'Analytics Dashboard',
-  '/inventory': 'Inventory Management',
+  '/dashboard': 'Dashboard',
+  '/inventory': 'Inventory',
   '/sales': 'Sales & Billing',
   '/reports': 'Reports & Insights',
   '/alerts': 'Smart Alerts',
-  '/chat': 'AI Assistant'
+  '/chat': 'AI Assistant',
+  '/team': 'Team'
 };
 
 export default function Header({ onMenuClick }) {
@@ -27,10 +28,17 @@ export default function Header({ onMenuClick }) {
     || 'Dashboard';
 
   useEffect(() => {
-    api.get('/alerts/unread-count')
+    document.title = `${title} | BizAnalyzer`;
+  }, [title]);
+
+  useEffect(() => {
+    const load = () => api.get('/alerts/unread-count')
       .then(res => setAlertCount(res.data))
       .catch(() => {});
-  }, [location]);
+    load();
+    window.addEventListener('alerts-changed', load);
+    return () => window.removeEventListener('alerts-changed', load);
+  }, []);
 
   const handleLogout = () => {
     logout();

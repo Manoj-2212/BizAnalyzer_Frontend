@@ -1,42 +1,55 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Send, Bot, User, Sparkles,
-  Copy, Check
+  Copy, Check, RotateCcw
 } from 'lucide-react';
 import api from 'api/axios';
 
 const suggestions = [
-  "How can I improve my sales?",
-  "What are the best pricing strategies?",
-  "How to reduce dead stock?",
-  "Tips for increasing profit margins",
-  "How to manage inventory effectively?",
-  "What is GST and how to calculate it?"
+  'How is my business doing this year?',
+  'Which products should I restock first?',
+  'What is not selling, and what should I do?',
+  'Which category earns the most?',
+  'How can I improve my profit margin?',
+  'How do I calculate GST on a bill?'
 ];
 
+const WELCOME = {
+  id: 1,
+  role: 'assistant',
+  content: `Hello! I am your business assistant.
+
+I can see your sales, stock and category totals, so ask me about your own shop:
+- What sells best and what does not
+- What to restock
+- Pricing, profit and GST
+
+I do not see customer names or phone numbers.`,
+  time: new Date()
+};
+
+// The chat stays when you visit another page, until you sign out or close the tab.
+const savedChat = () => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('chat'));
+    return saved?.length ? saved.map(m => ({ ...m, time: new Date(m.time) })) : [WELCOME];
+  } catch {
+    return [WELCOME];
+  }
+};
+
 export default function Chat() {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      role: 'assistant',
-      content: `👋 Hello! I am your AI Business Assistant.
-
-I can help you with:
-- 📊 Business strategies and tips
-- 💰 Pricing and profit optimization
-- 📦 Inventory management advice
-- 🧾 GST and tax guidance
-- 📈 Sales growth strategies
-- And much more!
-
-What would you like to know today?`,
-      time: new Date()
-    }
-  ]);
+  const [messages, setMessages] = useState(savedChat);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('chat', JSON.stringify(messages.slice(-40)));
+    } catch { /* storage can be full or blocked */ }
+  }, [messages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -46,7 +59,7 @@ What would you like to know today?`,
 
   const buildConversationHistory = (currentMessages) => {
     return currentMessages
-      .filter(m => m.id !== 1)
+      .filter(m => m.id !== 1 && !m.failed)
       .slice(-10)
       .map(m => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -90,7 +103,8 @@ What would you like to know today?`,
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
-        content: '❌ Unable to get an AI response: ' + detail,
+        content: `Sorry, I could not answer that. ${detail}`,
+        failed: true,
         time: new Date()
       }]);
     } finally {
@@ -128,7 +142,8 @@ What would you like to know today?`,
       }
 
       if (line.startsWith('•') ||
-          line.startsWith('-') ||
+          line.startsWith('- ') ||
+          line.startsWith('* ') ||
           line.match(/^\d+\.\s/)) {
         const isNumbered =
           line.match(/^\d+\.\s/);
@@ -212,34 +227,14 @@ What would you like to know today?`,
           style={{ marginBottom: 0 }}>
           <h1>AI Business Assistant</h1>
           <p>
-            Powered by Groq AI
+            Answers use your business totals. Check important figures.
           </p>
         </div>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '8px 14px',
-          background:
-            'rgba(16,185,129,0.1)',
-          border:
-            '1px solid rgba(16,185,129,0.2)',
-          borderRadius: 20
-        }}>
-          <div style={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: '#10b981'
-          }}/>
-          <span style={{
-            fontSize: 13,
-            color: '#34d399',
-            fontWeight: 600
-          }}>
-            AI Assistant
-          </span>
-        </div>
+        {messages.length > 1 && (
+          <button className="btn btn-outline btn-sm" disabled={loading} onClick={() => setMessages([WELCOME])}>
+            <RotateCcw size={14} /> New chat
+          </button>
+        )}
       </div>
 
       {/* Chat Container */}

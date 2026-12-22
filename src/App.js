@@ -16,6 +16,7 @@ const Sales = lazy(() => import('./pages/sales/Sales'));
 const Reports = lazy(() => import('./pages/reports/Reports'));
 const Alerts = lazy(() => import('./pages/alerts/Alerts'));
 const Chat = lazy(() => import('./pages/chat/Chat'));
+const Team = lazy(() => import('./pages/team/Team'));
 
 const ProtectedRoute = ({ children }) => {
   const { user } = useAuth();
@@ -81,6 +82,8 @@ function App() {
               element={<Alerts />} />
             <Route path="chat"
               element={<Chat />} />
+            <Route path="team"
+              element={<Team />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

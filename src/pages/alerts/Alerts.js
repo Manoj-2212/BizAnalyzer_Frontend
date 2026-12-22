@@ -1,441 +1,113 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Bell, AlertTriangle, Package,
-  TrendingDown, CheckCheck,
-  Trash2, RefreshCw
-} from 'lucide-react';
-import api from 'api/axios';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, BellRing, Check, CheckCheck, PackagePlus, PackageX, PartyPopper, RefreshCw, Search, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import api from 'api/axios';
+import { useApi } from 'hooks/useApi';
+import { EmptyState, LoadError } from 'components/common/Status';
+import { count } from 'utils/business';
 
-const alertIcons = {
-  LOW_STOCK: AlertTriangle,
-  DEAD_STOCK: Package,
-  PROFIT_DROP: TrendingDown,
-  SALES_INSIGHT: Bell
+const TYPES = {
+  LOW_STOCK: { icon: AlertTriangle, color: '#fbbf24' },
+  DEAD_STOCK: { icon: PackageX, color: '#f87171' }
 };
-
-const alertColors = {
-  LOW_STOCK: {
-    color: '#fbbf24',
-    bg: 'rgba(245,158,11,0.1)',
-    border: 'rgba(245,158,11,0.2)'
-  },
-  DEAD_STOCK: {
-    color: '#f87171',
-    bg: 'rgba(239,68,68,0.1)',
-    border: 'rgba(239,68,68,0.2)'
-  },
-  PROFIT_DROP: {
-    color: '#f87171',
-    bg: 'rgba(239,68,68,0.1)',
-    border: 'rgba(239,68,68,0.2)'
-  },
-  SALES_INSIGHT: {
-    color: '#818cf8',
-    bg: 'rgba(99,102,241,0.1)',
-    border: 'rgba(99,102,241,0.2)'
-  }
-};
-
-const severityColors = {
-  LOW: '#64748b',
-  MEDIUM: '#f59e0b',
-  HIGH: '#ef4444',
-  CRITICAL: '#dc2626'
-};
+const OTHER = { icon: BellRing, color: '#a5b4fc' };
+const SEVERITY = { CRITICAL: '#f87171', HIGH: '#fb923c', MEDIUM: '#fbbf24', LOW: '#94a3b8' };
+const TABS = [['UNREAD', 'Unread'], ['ALL', 'All'], ['DEAD_STOCK', 'Out of stock'], ['LOW_STOCK', 'Low stock']];
+const STEP = 20;
 
 export default function Alerts() {
-  const [alerts, setAlerts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('ALL');
-  const [severityFilter, setSeverityFilter] = useState('ALL');
+  const { data, error, busy, reload, setData } = useApi('/alerts');
+  const [tab, setTab] = useState('UNREAD');
   const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(STEP);
+  const alerts = data || [];
+  const unread = alerts.filter(a => !a.isRead);
 
-  useEffect(() => {
-    fetchAlerts();
-  }, []);
-
-  const fetchAlerts = async () => {
-    setLoading(true);
+  const run = async (request, update, message) => {
     try {
-      const res = await api.get('/alerts');
-      setAlerts(
-        Array.isArray(res.data)
-          ? res.data : []
-      );
+      await request();
+      setData(update);
+      window.dispatchEvent(new Event('alerts-changed'));
     } catch {
-      toast.error('Failed to load alerts');
-    } finally {
-      setLoading(false);
+      toast.error(message);
     }
   };
+  const markRead = (id) => run(() => api.put(`/alerts/${id}/read`),
+    list => list.map(a => (a.id === id ? { ...a, isRead: true } : a)), 'Could not update the alert');
+  const markAll = () => run(() => api.put('/alerts/mark-all-read'),
+    list => list.map(a => ({ ...a, isRead: true })), 'Could not update the alerts');
+  const remove = (id) => run(() => api.delete(`/alerts/${id}`),
+    list => list.filter(a => a.id !== id), 'Could not delete the alert');
 
-  const markRead = async (id) => {
-    try {
-      await api.put(`/alerts/${id}/read`);
-      setAlerts(prev => prev.map(a =>
-        a.id === id
-          ? { ...a, isRead: true } : a
-      ));
-    } catch {
-      toast.error('Failed to mark as read');
-    }
-  };
+  const q = search.trim().toLowerCase();
+  const rows = alerts.filter(a =>
+    (tab === 'ALL' || (tab === 'UNREAD' ? !a.isRead : a.type === tab)) &&
+    (!q || `${a.message} ${a.productName}`.toLowerCase().includes(q)));
 
-  const markAllRead = async () => {
-    try {
-      await api.put('/alerts/mark-all-read');
-      setAlerts(alerts.map(a => ({
-        ...a, isRead: true
-      })));
-      toast.success(
-        'All alerts marked as read!'
-      );
-    } catch {
-      toast.error('Failed to mark all as read');
-    }
-  };
-
-  const deleteAlert = async (id) => {
-    try {
-      await api.delete(`/alerts/${id}`);
-      setAlerts(
-        prev => prev.filter(a => a.id !== id)
-      );
-      toast.success('Alert deleted!');
-    } catch {
-      toast.error('Failed to delete alert');
-    }
-  };
-
-  const filtered = alerts.filter(a => {
-    const matchType = filter === 'ALL' ? true : filter === 'UNREAD' ? !a.isRead : a.type === filter;
-    const matchSeverity = severityFilter === 'ALL' || a.severity === severityFilter;
-    const q = search.toLowerCase();
-    const matchSearch = !q || `${a.title || ''} ${a.message || ''} ${a.type || ''}`.toLowerCase().includes(q);
-    return matchType && matchSeverity && matchSearch;
-  });
-
-  const unreadCount = alerts.filter(
-    a => !a.isRead
-  ).length;
+  const stats = [
+    ['Unread', unread.length, '#a5b4fc'],
+    ['Out of stock', unread.filter(a => a.type === 'DEAD_STOCK').length, '#f87171'],
+    ['Low stock', unread.filter(a => a.type === 'LOW_STOCK').length, '#fbbf24']
+  ];
 
   return (
     <div className="fade-in">
-
-      {/* Header */}
       <div className="page-top">
-        <div className="page-header"
-          style={{ marginBottom: 0 }}>
-          <h1>Smart Alerts</h1>
-          <p>{unreadCount} unread alerts</p>
-        </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button
-            className="btn btn-outline"
-            onClick={fetchAlerts}>
-            <RefreshCw size={15} />
-            Refresh
-          </button>
-          {unreadCount > 0 && (
-            <button
-              className="btn btn-primary"
-              onClick={markAllRead}>
-              <CheckCheck size={15} />
-              Mark All Read
-            </button>
-          )}
+        <div className="page-header"><h1>Smart Alerts</h1><p>Products that need your attention</p></div>
+        <div className="page-actions">
+          <button className="btn btn-outline" onClick={() => reload()} disabled={busy} aria-label="Refresh alerts"><RefreshCw size={17} className={busy ? 'animate-spin' : ''} /></button>
+          <button className="btn btn-primary" onClick={markAll} disabled={!unread.length}><CheckCheck size={16} /> Mark all read</button>
         </div>
       </div>
 
-      {/* Stats */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-        gap: 12,
-        marginBottom: 20
-      }}>
-        {[
-          {
-            label: 'Total Alerts',
-            value: alerts.length,
-            color: '#6366f1'
-          },
-          {
-            label: 'Unread',
-            value: unreadCount,
-            color: '#f59e0b'
-          },
-          {
-            label: 'Low Stock',
-            value: alerts.filter(
-              a => a.type === 'LOW_STOCK'
-            ).length,
-            color: '#fbbf24'
-          },
-          {
-            label: 'Critical',
-            value: alerts.filter(
-              a => a.severity === 'CRITICAL'
-            ).length,
-            color: '#ef4444'
-          }
-        ].map(({ label, value, color }) => (
-          <div key={label} className="card"
-            style={{ padding: '16px 20px' }}>
-            <div style={{
-              fontSize: 24,
-              fontWeight: 800,
-              color,
-              fontFamily: 'var(--font-heading)'
-            }}>
-              {value}
-            </div>
-            <div style={{
-              fontSize: 12,
-              color: 'var(--text-muted)',
-              marginTop: 2
-            }}>
-              {label}
-            </div>
-          </div>
+      <div className="stat-row three">
+        {stats.map(([label, value, color]) => (
+          <div className="card" key={label}><span>{label}</span><strong style={{ color }}>{data ? count(value) : <i className="skeleton" />}</strong></div>
         ))}
       </div>
 
-      <div className="alert-extra-filters"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search alert title, description or type..."/><select value={severityFilter} onChange={e=>setSeverityFilter(e.target.value)}><option value="ALL">All severity</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></div>
-
-      {/* Filter Tabs */}
-      <div style={{
-        display: 'flex',
-        gap: 8,
-        marginBottom: 16,
-        flexWrap: 'wrap'
-      }}>
-        {[
-          { key: 'ALL', label: 'All' },
-          { key: 'UNREAD', label: 'Unread' },
-          {
-            key: 'LOW_STOCK',
-            label: 'Low Stock'
-          },
-          {
-            key: 'DEAD_STOCK',
-            label: 'Out of Stock'
-          },
-          {
-            key: 'PROFIT_DROP',
-            label: 'Profit Drop'
-          },
-          {
-            key: 'SALES_INSIGHT',
-            label: 'Insights'
-          }
-        ].map(({ key, label }) => (
-          <button
-            key={key}
-            onClick={() => setFilter(key)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 20,
-              border: filter === key
-                ? '1px solid var(--accent-purple)'
-                : '1px solid var(--border)',
-              background: filter === key
-                ? 'rgba(99,102,241,0.15)'
-                : 'var(--bg-card)',
-              color: filter === key
-                ? '#818cf8'
-                : 'var(--text-muted)',
-              cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: filter === key
-                ? 600 : 400,
-              fontFamily: 'inherit',
-              transition: 'all 0.2s'
-            }}>
-            {label}
-          </button>
-        ))}
+      <div className="alert-tools">
+        <div className="tabs" role="group" aria-label="Filter alerts">
+          {TABS.map(([key, label]) => (
+            <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setLimit(STEP); }}>{label}</button>
+          ))}
+        </div>
+        <div className="filter-search"><Search size={18} />
+          <input type="search" aria-label="Search alerts" placeholder="Search by product" value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
       </div>
 
-      {/* Alerts List */}
-      {loading ? (
-        <div className="loading">
-          <div className="spinner"/>
-          Loading alerts...
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <Bell
-              size={48}
-              color="#2d3748"
-              style={{ margin: '0 auto 12px' }}
-            />
-            <h3>No alerts found</h3>
-            <p>{alerts.length ? 'Try a different filter.' : 'Everything looks good! 🎉'}</p>
+      {error && !data ? <LoadError onRetry={reload} />
+        : !data ? <div>{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton skeleton-row" />)}</div>
+        : !rows.length ? (
+          <div className="card">
+            <EmptyState icon={PartyPopper} title={tab === 'UNREAD' && !q ? 'You are all caught up' : 'No alerts found'}>
+              {tab === 'UNREAD' && !q ? 'New alerts appear here when stock runs low.' : 'Try a different filter.'}
+            </EmptyState>
           </div>
-        </div>
-      ) : (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10
-        }}>
-          {filtered.map(alert => {
-            const colors = alertColors[
-              alert.type
-            ] || alertColors.SALES_INSIGHT;
-            const Icon = alertIcons[
-              alert.type
-            ] || Bell;
-
-            return (
-              <div key={alert.id} style={{
-                background: alert.isRead
-                  ? 'var(--bg-card)'
-                  : colors.bg,
-                border: `1px solid ${
-                  alert.isRead
-                    ? 'var(--border)'
-                    : colors.border
-                }`,
-                borderRadius:
-                  'var(--radius-md)',
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 16,
-                transition: 'all 0.2s',
-                opacity: alert.isRead ? 0.7 : 1
-              }}>
-
-                <div style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 12,
-                  background: alert.isRead
-                    ? 'var(--bg-secondary)'
-                    : colors.bg,
-                  border:
-                    `1px solid ${colors.border}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  <Icon
-                    size={20}
-                    color={colors.color}
-                  />
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    marginBottom: 4
-                  }}>
-                    <span style={{
-                      fontSize: 14,
-                      fontWeight: alert.isRead
-                        ? 400 : 600,
-                      color: 'var(--text-primary)'
-                    }}>
-                      {alert.message}
-                    </span>
-                    {!alert.isRead && (
-                      <span style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: colors.color,
-                        flexShrink: 0
-                      }}/>
-                    )}
+        ) : (
+          <ul className="alert-list">
+            {rows.slice(0, limit).map(a => {
+              const { icon: Icon, color } = TYPES[a.type] || OTHER;
+              return (
+                <li key={a.id} className={a.isRead ? 'read' : ''} style={{ '--alert': color }}>
+                  <span className="alert-icon"><Icon size={20} /></span>
+                  <div className="alert-text">
+                    <b>{a.message}</b>
+                    <small><span style={{ color: SEVERITY[a.severity] }}>{a.severity}</span> {new Date(a.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small>
                   </div>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12
-                  }}>
-                    <span style={{
-                      fontSize: 11,
-                      color: 'var(--text-muted)'
-                    }}>
-                      {new Date(
-                        alert.createdAt
-                      ).toLocaleString('en-IN')}
-                    </span>
-                    {alert.severity && (
-                      <span style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: severityColors[
-                          alert.severity
-                        ] || '#64748b',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em'
-                      }}>
-                        {alert.severity}
-                      </span>
-                    )}
+                  <div className="row-actions">
+                    {a.productName && <Link className="btn btn-outline btn-sm" to={`/inventory?search=${encodeURIComponent(a.productName)}`}><PackagePlus size={15} /> Restock</Link>}
+                    {!a.isRead && <button className="icon-btn" title="Mark as read" aria-label="Mark as read" onClick={() => markRead(a.id)}><Check size={17} /></button>}
+                    <button className="icon-btn danger" title="Delete" aria-label="Delete alert" onClick={() => remove(a.id)}><Trash2 size={16} /></button>
                   </div>
-                </div>
-
-                <div style={{
-                  display: 'flex',
-                  gap: 8,
-                  flexShrink: 0
-                }}>
-                  {!alert.isRead && (
-                    <button
-                      onClick={() =>
-                        markRead(alert.id)}
-                      style={{
-                        background:
-                          'rgba(16,185,129,0.1)',
-                        border:
-                          '1px solid rgba(16,185,129,0.2)',
-                        color: '#34d399',
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        cursor: 'pointer',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        fontFamily: 'inherit',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}>
-                      <CheckCheck size={13} />
-                      Read
-                    </button>
-                  )}
-                  <button
-                    aria-label="Delete alert"
-                    onClick={() =>
-                      deleteAlert(alert.id)}
-                    style={{
-                      background:
-                        'rgba(239,68,68,0.1)',
-                      border:
-                        '1px solid rgba(239,68,68,0.2)',
-                      color: '#f87171',
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      cursor: 'pointer',
-                      display: 'flex'
-                    }}>
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      {rows.length > limit && <button className="btn btn-outline show-more" onClick={() => setLimit(limit + STEP)}>Show more ({count(rows.length - limit)} left)</button>}
     </div>
   );
 }
